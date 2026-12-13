@@ -1,6 +1,6 @@
-# TCA automation engine
+# Keystone
 
-The Coach Architect's own automation engine, replacing Make.com. It runs on Cloudflare Workers, with a Supabase (Postgres, Mumbai) database.
+Keystone is The Coach Architect's own automation platform, replacing Make.com. It runs on Cloudflare Workers, with a Supabase (Postgres, Mumbai) database.
 
 Phase 1 covers the ten Make scenarios that run the business day to day:
 

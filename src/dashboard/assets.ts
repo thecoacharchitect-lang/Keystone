@@ -2,17 +2,21 @@
  * The dashboard: one page served at /app, talking to the admin API. No data is in the page;
  * the admin token is kept in this browser tab only (sessionStorage) until two-step login lands.
  */
+const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path d="M4 29V16a12 12 0 0 1 24 0v13h-6V16a6 6 0 0 0-12 0v13z" fill="#22313a"/><path d="M11.6 1.4h8.8l-1.9 9.6h-5z" fill="#d0893a" stroke="#fff" stroke-width="1.3" stroke-linejoin="round"/></svg>`;
+const FAVICON = "data:image/svg+xml," + encodeURIComponent(MARK.replace('class="mark" ', 'xmlns="http://www.w3.org/2000/svg" '));
+
 export const HTML = `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Automations</title>
+<title>Keystone</title>
+<link rel="icon" href="${FAVICON}">
 <link rel="stylesheet" href="/app/app.css">
 </head>
 <body>
 <header>
-  <a href="#/" class="brand">Automations</a>
+  <a href="#/" class="brand">${MARK}<span>Keystone</span></a>
   <nav>
     <a href="#/">Scenarios</a>
     <a href="#/runs">Runs</a>
@@ -27,13 +31,22 @@ export const HTML = `<!DOCTYPE html>
 </html>`;
 
 export const CSS = `
-:root { --bg:#f6f6f3; --card:#fff; --ink:#1b1f1e; --muted:#6b716f; --line:#e3e3de; --accent:#0b6e4f; --warn:#a15c00; --bad:#b3261e; --live:#0b6e4f; --shadow:#5b4bb7; --off:#8a8f8d; }
+:root { --bg:#f5f4f0; --card:#fff; --ink:#22313a; --brand:#d0893a; --muted:#6b716f; --line:#e3e3de; --accent:#0b6e4f; --warn:#a15c00; --bad:#b3261e; --live:#0b6e4f; --shadow:#5b4bb7; --off:#8a8f8d; }
 * { box-sizing: border-box; }
 body { margin:0; font:15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; background:var(--bg); color:var(--ink); }
 header { display:flex; align-items:center; gap:24px; padding:12px 24px; background:var(--card); border-bottom:1px solid var(--line); position:sticky; top:0; z-index:1; }
-.brand { font-weight:650; color:var(--ink); text-decoration:none; }
+.brand { display:flex; align-items:center; gap:9px; font-weight:700; font-size:17px; letter-spacing:.01em; color:var(--ink); text-decoration:none; }
+.mark { width:26px; height:26px; flex:none; }
+.hero { text-align:center; margin-bottom:18px; }
+.hero .mark { width:56px; height:56px; }
+.hero h1 { font-size:26px; margin-top:8px; }
+nav a.on { box-shadow:inset 0 -2px 0 var(--brand); padding-bottom:2px; }
 nav { display:flex; gap:16px; flex:1; }
 nav a { color:var(--muted); text-decoration:none; }
+nav[hidden] { display:flex; visibility:hidden; }
+a { color:var(--ink); text-underline-offset:3px; }
+a:hover { color:var(--brand); }
+.msg a { color:inherit; }
 nav a.on { color:var(--ink); font-weight:600; }
 main { max-width:1120px; margin:0 auto; padding:24px; }
 h1 { font-size:22px; margin:0 0 4px; }
@@ -103,7 +116,7 @@ function schedText(s) {
 function fail(e) { return '<div class="msg bad">' + esc(e.message || e) + "</div>"; }
 
 function login() {
-  main.innerHTML = '<div class="card" style="max-width:420px;margin:60px auto"><h1>Sign in</h1><p class="muted">Admin token for this environment.</p><form id="f" class="row"><input id="t" type="password" autocomplete="current-password" style="flex:1" required><button>Sign in</button></form></div>';
+  main.innerHTML = '<div class="card" style="max-width:420px;margin:60px auto;padding:28px"><div class="hero">' + $(".brand .mark").outerHTML + '<h1>Keystone</h1><p class="muted">Automations for The Coach Architect</p></div><p class="muted">Sign in with the admin token for this environment.</p><form id="f" class="row"><input id="t" type="password" autocomplete="current-password" style="flex:1" required><button>Sign in</button></form></div>';
   $("#f").onsubmit = (e) => { e.preventDefault(); sessionStorage.setItem("adminToken", $("#t").value.trim()); route(); };
 }
 
@@ -265,8 +278,8 @@ async function secrets(q) {
 }
 
 async function route() {
-  if (!token()) { $("#logout").hidden = true; return login(); }
-  $("#logout").hidden = false;
+  if (!token()) { $("#logout").hidden = true; $("nav").hidden = true; return login(); }
+  $("#logout").hidden = false; $("nav").hidden = false;
   const [path, qs] = (location.hash.slice(1) || "/").split("?");
   const q = new URLSearchParams(qs || "");
   document.querySelectorAll("nav a").forEach((a) => a.classList.toggle("on", a.getAttribute("href") === "#" + path || (path.startsWith("/s/") && a.getAttribute("href") === "#/")));

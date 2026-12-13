@@ -2,6 +2,10 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-13 · Name: Keystone (local only)
+
+**Decision (Pankaj, 13 Dec):** the platform is called **Keystone** (working tagline "Automations for The Coach Architect"). Dashboard now carries the name, an arch-and-keystone mark (slate #22313a, amber #d0893a) and a tab icon. To do before launch: trademark search (India, US) and domains (.com, .in).
+
 ## 2026-12-13 · Dashboard and "describe it, Claude drafts it" (local only)
 
 **Done**
