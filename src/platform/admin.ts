@@ -11,14 +11,19 @@
  *   GET    /admin/secrets                         names only
  *   PUT    /admin/secrets/<name>                  {value}
  *   GET    /admin/data-stores[/<id>]              data stores, or one store's records
+ *   POST   /admin/draft                           {description}: Claude drafts a scenario, saved switched off
+ *   GET    /admin/catalog                         the modules a scenario can use
  */
 import type { Platform } from "../engine/intake";
 import { store as storeEvent } from "../engine/intake";
 import { resolveMode, runAutomation } from "../engine/runner";
 import type { Mode } from "../engine/types";
+import { CATALOG } from "./catalog";
 import { encrypt } from "./crypto";
+import { draftScenario } from "./draft";
 import { services } from "./host";
 import { TRIGGERS } from "./interpreter";
+import { slug } from "./importer";
 import { importFromMake, withNextRun } from "./make-import";
 import { MODULES } from "./modules";
 import { automationId, modulesOf, scenarioAutomation } from "./scenario";
@@ -149,6 +154,29 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
     if (typeof value !== "string" || !value) return json(400, { error: "value is required" });
     await p.scenarios.putSecret(id, await encrypt(p.env.CONNECTIONS_KEY, value));
     return json(200, { name: id });
+  }
+
+  if (what === "catalog" && m === "GET") return json(200, CATALOG);
+
+  if (what === "draft" && m === "POST") {
+    const { description } = (await req.json()) as { description?: string };
+    if (!description || description.trim().length < 10) return json(400, { error: "describe what the scenario should do" });
+    let d;
+    try {
+      d = await draftScenario(p, description.trim());
+    } catch (e) {
+      return json(422, { error: (e as Error).message });
+    }
+    let id = slug(d.name);
+    for (let k = 2; await p.scenarios.getScenario(id); k++) id = `${slug(d.name).slice(0, 36)}-${k}`;
+    let hook = d.hook;
+    if (hook && (await p.scenarios.scenarioByHook(hook))) hook = id;
+    const saved = await p.scenarios.saveScenario(
+      withNextRun({ id, name: d.name, description: description.trim(), blueprint: d.blueprint, hook, schedule: d.schedule, tz: "Asia/Kolkata", archived: false }, new Date()),
+      "drafted by Claude",
+    );
+    await p.store.setMode(automationId(id), "off"); // a draft never runs until someone switches it on
+    return json(200, { scenario: saved, notes: d.notes, setup: await setupCheck(p, saved.blueprint) });
   }
 
   if (what === "data-stores" && !id && m === "GET") return json(200, await p.scenarios.listDataStores());

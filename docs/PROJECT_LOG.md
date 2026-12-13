@@ -2,6 +2,23 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-13 · Dashboard and "describe it, Claude drafts it" (local only)
+
+**Done**
+- Dashboard at `/app` (one page served by the Worker, no outside scripts or fonts, strict CSP, admin token kept in the browser tab only):
+  - Scenarios: list with mode, trigger (webhook path or schedule), next run, module count, version, Make id; mode switch (asks before going live).
+  - Scenario page: what's missing before it can run (connections, secrets, modules), a readable outline of the flow (routes, filters, error handlers), test run with a sample trigger in shadow (or live), versions, blueprint, recent runs.
+  - Runs: all or failed only; run page with every step and a replay in shadow.
+  - Connections and secrets: add or replace; values are never shown again.
+- New from a description: Claude drafts a scenario in the same blueprint shape from the module catalog (`GET /admin/catalog`), told to use events over timers and respect quiet hours. Drafts are saved switched off with notes and the setup check. Model `claude-opus-5-5` (env `DRAFT_MODEL`), server-side fallback on if Claude declines.
+- 115 tests pass; typecheck clean; Worker bundle 311 KB gzip.
+
+**Next**
+- Two-step login for the dashboard before anyone but Pankaj uses it (needed for the SaaS anyway).
+- Import the other 88 scenarios; build missing modules as they come up; apply data store structures.
+
+**Nothing pushed, nothing deployed.**
+
 ## 2026-12-13 · Pivot: a scenario platform, not hand-coded scenarios (local only)
 
 **Decision (Pankaj, 13 Dec):** build an in-house replacement for Make that runs every current scenario and lets new ones be created later, not each scenario written as code. Dashboard (list, on/off/test mode, run history) by the 15 Jan cutover; visual drag-and-drop builder after launch (Phase 6).
@@ -28,7 +45,7 @@ Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_
 - Remaining long-tail modules (Instagram, Facebook, LinkedIn, Apify, Tally watch) are reported by the importer as not yet available; built during Phase 2 as each scenario moves.
 
 **Next**
-- Dashboard (target 15 Jan), then import the other 88 scenarios and build the missing modules as they come up.
+- Dashboard (target 15 Jan; done, see above), then import the other 88 scenarios and build the missing modules as they come up.
 
 **Still waiting on Pankaj:** GitHub, Supabase and Cloudflare access; the two decisions below; Scenario 3, Trial Market Research, the retire list.
 

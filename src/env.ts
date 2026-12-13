@@ -49,6 +49,8 @@ export interface Env {
 
   // Anthropic
   ANTHROPIC_API_KEY: string;
+  /** Model that drafts scenarios from a description (default claude-opus-5-5). */
+  DRAFT_MODEL?: string;
 
   // Make, while the migration runs. Each is optional: unset = that call is skipped.
   MAKE_API_TOKEN?: string; // to start MSM 2 (Make scenario) from Web 3

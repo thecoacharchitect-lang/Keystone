@@ -53,6 +53,10 @@ docs/PROJECT_LOG.md       decisions and progress
 
 Scenarios are saved data, not code: Make's blueprint shape (modules, routes, filters, `{{ }}` formulas) in the `scenarios` table, run by `src/platform/interpreter.ts` with the modules in `src/platform/modules/`.
 
+**Dashboard:** open `https://<worker>/app` and sign in with the admin token (kept in the browser tab only). It lists scenarios with their mode, schedule or webhook, and next run; switches modes (going live asks first); imports from Make; drafts a new scenario from a plain description with Claude (saved switched off, with a setup check); test-runs any scenario in shadow with a sample trigger; shows versions, the blueprint, run history with every step, and replays; and manages connections and secrets. The page sends no data anywhere but this Worker (strict CSP).
+
+Drafting uses Claude Opus 5.5 by default (`DRAFT_MODEL` to change it) with server-side fallback turned on: if Claude declines a request, the API retries it on a fallback model instead of failing.
+
 - `POST /hook/<path>`: a scenario's webhook. Until the scenario is live it relays to its Make webhook.
 - Timed scenarios run from the one-minute cron (`next_run_at`).
 - Import from Make: `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker>/admin/import/make/<makeScenarioId>` (add `?data=1` to copy data store records). The reply lists what still needs setting up: connections to add, secrets, modules not available yet.
