@@ -1,0 +1,41 @@
+# Cloudflare Workers config. Nothing here deploys by itself: deploying needs
+# Pankaj's approval and `wrangler deploy --env <staging|production>`.
+name = "tca-engine"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[env.staging]
+name = "tca-engine-staging"
+vars = { ENVIRONMENT = "staging", DEFAULT_MODE = "shadow", CLAUDE_MODEL = "claude-haiku-5-5" }
+triggers = { crons = ["30 4 * * *"] }   # 10:00 IST daily meeting summary
+kv_namespaces = [{ binding = "STUDIO_KV", id = "REPLACE_WITH_STAGING_KV_ID" }]
+durable_objects = { bindings = [{ name = "ALARMS", class_name = "AlarmTimer" }] }
+[[env.staging.queues.producers]]
+binding = "RUNS"
+queue = "tca-runs-staging"
+[[env.staging.queues.consumers]]
+queue = "tca-runs-staging"
+max_batch_size = 5
+max_retries = 3
+dead_letter_queue = "tca-runs-dlq-staging"
+
+[env.production]
+name = "tca-engine"
+vars = { ENVIRONMENT = "production", DEFAULT_MODE = "shadow", CLAUDE_MODEL = "claude-haiku-5-5" }
+triggers = { crons = ["30 4 * * *"] }
+# Existing namespace that already holds the bind: and reelacct: keys.
+kv_namespaces = [{ binding = "STUDIO_KV", id = "a886527232e640b3a298acd79bdb5c61" }]
+durable_objects = { bindings = [{ name = "ALARMS", class_name = "AlarmTimer" }] }
+[[env.production.queues.producers]]
+binding = "RUNS"
+queue = "tca-runs"
+[[env.production.queues.consumers]]
+queue = "tca-runs"
+max_batch_size = 5
+max_retries = 3
+dead_letter_queue = "tca-runs-dlq"
+
+[[migrations]]
+tag = "v1"
+new_classes = ["AlarmTimer"]

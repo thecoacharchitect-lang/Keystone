@@ -1,0 +1,62 @@
+# Automation platform — project log
+
+Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
+
+## 2026-12-13 · Phase 1 engine and the ten scenarios built (local only)
+
+**Done**
+- Engine on Cloudflare Workers:
+  - front door that relays to Make while a route is not live
+  - shadow / live / off per automation or group
+  - step log with retry-safe memoised steps
+  - queue with retries (1, 5 and 30 min), then a Telegram alert
+  - exact-time alarms (Durable Objects)
+  - daily cron
+  - admin API (runs, steps, replay, modes)
+  - Supabase schema
+- Ported all 10 Phase 1 scenarios, with message texts, prices and email HTML copied from the blueprints: Meeting Alarm 1–3, Web 1–4, LG 1, PY 1 (all 13 branches), PY 2 (all 5 routes, including the held-reel queue).
+- Claude for Meeting Alarm 1: official SDK, `claude-haiku-5-5` (Make used Haiku 4.5), effort low, structured JSON output instead of "return only JSON" plus text clean-up.
+- 50 tests pass (no network); typecheck clean; Worker bundles (dry run).
+- Code is on the local `main` branch only. **Nothing pushed, nothing deployed.**
+
+**Differences from Make, on purpose**
+- *Empty searches.* In Make, a "Search rows" step that finds nothing ends its route. Because of that:
+  - PY 2: a brand or website payment from a client with no "submitted - awaiting payment" row records nothing and sends nothing.
+  - PY 2: "client code not found" never fires.
+  - PY 1: the "manual link needed" alerts for an unknown client never fire.
+
+  The engine does what the scenarios were clearly meant to do, so the parallel run will show these as differences.
+- *Meeting Alarm 2.* Make leaves the records of meetings that are already over and re-reads them every 2 minutes. The engine deletes them.
+- *Razorpay webhook.* The engine checks Razorpay's signature; Make did not.
+- *Meeting Alarm 1.* The engine ignores errors from the "copy to owner" and "no access" messages, as Make did (stopOnHttpError off).
+
+**Kept as Make does it, decision needed**
+- *One-time discount.* After a payment, PY 2 writes "" to the discount cells (40–42) and to cell 35, meaning to clear them. Make's "Update a row" skips empty values, so **nothing is ever cleared**: a one-time discount stays on the next link. The engine does the same for now. Should it clear them?
+- *WhatsApp call reminder.* Meeting Alarm 2 is off in Make, so visitors have never received the `mindhood_call_reminder` WhatsApp template. When `meeting-alarm` goes live, they will. Is the template approved and wanted?
+
+**Waiting on Pankaj**
+- Access: TCA GitHub private repo (to push this), Supabase (Mumbai), Cloudflare API token.
+- Approval to deploy staging, then to point the website forms, the alarm bot webhook and a second Razorpay webhook at the front door (see README).
+- The two decisions above.
+- Earlier asks, still open: Scenario 3 LinkedIn publisher, Trial Market Research, the retire list.
+
+## 2026-12-13 · Phase 0 started
+
+**Done**
+- Pulled all Make scenarios from team TCA (eu1): 127 total, 53 active — matches the master plan.
+- Classified every scenario: 48 live, 47 off but needed, 3 to confirm, 28 retire, 1 retire after G2. File: `phase0/make_inventory.csv` (raw export: `phase0/make_inventory_raw.csv`).
+- Read the 10 Phase 1 blueprints (PY 1–2, Web 1–4, LG 1, Meeting Alarm 1–3).
+- Drafted the Phase 1 technical design and the Activepieces quote email in the doc "Automation platform: Phase 0 findings and Phase 1 design".
+
+**Findings**
+- Meeting Alarm 2 (fire alarms) is inactive and marked invalid by Make since 12 Oct; alarms are confirmed to users but never ring.
+- Telegram bot token, Pushover keys and a relay key are stored as plain text in blueprints — rotate at cutover.
+- Payments need a full parallel week ending 31 Dec, 4 days past the 27 Dec Phase 1 end (reported).
+
+**Waiting on Pankaj**
+- Design approval (own engine default) or Activepieces quote first.
+- Access: TCA GitHub private repo, Supabase account (Mumbai), Cloudflare API token / account choice.
+- Meeting Alarm: rebuild first on new engine vs patch Make now.
+- Confirm: Scenario 3 LinkedIn publisher off on purpose; Trial Market Research still used; retire list.
+
+**No code written, nothing deployed.**

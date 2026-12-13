@@ -1,0 +1,22 @@
+{
+  "name": "tca-automation-engine",
+  "version": "1.0.0",
+  "description": "Our own automation engine (replaces Make.com)",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "build:check": "wrangler deploy --dry-run --outdir dist --env staging"
+  },
+  "license": "UNLICENSED",
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20260702.1",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9",
+    "wrangler": "^3.114.17"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0"
+  },
+  "private": true,
+  "type": "module"
+}

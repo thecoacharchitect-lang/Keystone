@@ -1,0 +1,59 @@
+import { AUTOMATIONS, byId } from "../registry";
+import { timingSafeEqual } from "../connectors/razorpay";
+import { modeKey, resolveMode, runAutomation } from "./runner";
+import type { Platform } from "./intake";
+import type { Mode } from "./types";
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body, null, 2), { status, headers: { "Content-Type": "application/json" } });
+const MODES: Mode[] = ["live", "shadow", "off"];
+
+/**
+ * Admin API (bearer ADMIN_TOKEN). The dashboard with two-step login is built on top of it later.
+ *   GET  /admin/automations                 automations with their modes
+ *   PUT  /admin/modes/<key>   {"mode":...}  switch a group or automation live / shadow / off
+ *   GET  /admin/runs?status=&automation=    recent runs
+ *   GET  /admin/runs/<runId>                one run with its steps
+ *   POST /admin/replay/<eventId>?automation=<id>&mode=<shadow|live>   run an event again
+ */
+export async function handleAdmin(p: Platform, req: Request, path: string[]): Promise<Response> {
+  const auth = req.headers.get("Authorization") ?? "";
+  if (!p.env.ADMIN_TOKEN || !timingSafeEqual(auth, `Bearer ${p.env.ADMIN_TOKEN}`)) return json(401, { error: "unauthorised" });
+  const url = new URL(req.url);
+  const [what, id] = path;
+
+  if (what === "automations" && req.method === "GET") {
+    const rows = await Promise.all(
+      AUTOMATIONS.map(async (a) => ({ id: a.id, title: a.title, modeKey: modeKey(a), mode: await resolveMode(p.deps, a), trigger: a.trigger, makeScenarioId: a.makeScenarioId })),
+    );
+    return json(200, rows);
+  }
+  if (what === "modes" && id && req.method === "PUT") {
+    const { mode } = (await req.json()) as { mode: Mode };
+    if (!MODES.includes(mode)) return json(400, { error: "mode must be live, shadow or off" });
+    if (!AUTOMATIONS.some((a) => modeKey(a) === id)) return json(404, { error: "unknown mode key" });
+    await p.store.setMode(id, mode);
+    return json(200, { key: id, mode });
+  }
+  if (what === "runs" && !id && req.method === "GET") {
+    const runs = await p.store.listRuns({
+      status: url.searchParams.get("status") ?? undefined,
+      automationId: url.searchParams.get("automation") ?? undefined,
+      limit: Number(url.searchParams.get("limit") ?? 50),
+    });
+    return json(200, runs);
+  }
+  if (what === "runs" && id && req.method === "GET") {
+    const run = await p.store.getRun(id);
+    if (!run) return json(404, { error: "not found" });
+    return json(200, { run, steps: await p.store.getRunSteps(id) });
+  }
+  if (what === "replay" && id && req.method === "POST") {
+    const a = byId(url.searchParams.get("automation") ?? "");
+    const event = await p.store.getEvent(id);
+    if (!a || !event) return json(404, { error: "unknown event or automation" });
+    const m = url.searchParams.get("mode") as Mode | null;
+    const res = await runAutomation(a, event, p.deps, m && MODES.includes(m) ? m : undefined);
+    return json(200, { runId: res.runId, status: res.status, error: res.error?.message, response: res.response, steps: res.steps });
+  }
+  return json(404, { error: "not found" });
+}

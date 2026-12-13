@@ -1,0 +1,41 @@
+import type { Env, QueueMessage } from "./env";
+import { handleAdmin } from "./engine/admin";
+import { alert, handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb, platformFor } from "./engine/intake";
+
+export { AlarmTimer } from "./engine/alarms";
+
+export default {
+  async fetch(req: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
+    const p = platformFor(env, (x) => ctx.waitUntil(x));
+    const parts = new URL(req.url).pathname.split("/").filter(Boolean);
+    try {
+      if (parts[0] === "in" && parts[1] === "web" && parts[2]) return await handleWeb(p, req, parts[2]);
+      if (parts[0] === "in" && parts[1] === "telegram" && parts[2] && req.method === "POST") return await handleTelegram(p, req, parts[2]);
+      if (parts[0] === "in" && parts[1] === "razorpay" && req.method === "POST") return await handleRazorpay(p, req);
+      if (parts[0] === "admin") return await handleAdmin(p, req, parts.slice(1));
+      if (parts[0] === "health") return new Response(JSON.stringify({ ok: true, env: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json" } });
+      return new Response("not found", { status: 404 });
+    } catch (e) {
+      ctx.waitUntil(alert(p, `Intake error on /${parts.join("/")}: ${String(e)}`));
+      return new Response(JSON.stringify({ ok: false, reason: "error" }), { status: 500, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
+    }
+  },
+
+  async queue(batch: MessageBatch<QueueMessage>, env: Env, ctx: ExecutionContext): Promise<void> {
+    const p = platformFor(env, (x) => ctx.waitUntil(x));
+    for (const msg of batch.messages) {
+      try {
+        await handleQueueMessage(p, msg);
+      } catch (e) {
+        // Store unreachable and the like: let the queue retry, and say so.
+        await alert(p, `Queue error (${msg.body.automationId}, attempt ${msg.attempts}): ${String(e)}`);
+        msg.retry({ delaySeconds: 120 });
+      }
+    }
+  },
+
+  async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
+    const p = platformFor(env, (x) => ctx.waitUntil(x));
+    await handleCron(p, controller.cron, new Date(controller.scheduledTime));
+  },
+} satisfies ExportedHandler<Env, QueueMessage>;

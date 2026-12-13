@@ -1,0 +1,93 @@
+# TCA automation engine
+
+The Coach Architect's own automation engine, replacing Make.com. It runs on Cloudflare Workers, with a Supabase (Postgres, Mumbai) database.
+
+Phase 1 covers the ten Make scenarios that run the business day to day:
+
+| Automation | Replaces (Make) | Trigger | Mode group |
+|---|---|---|---|
+| `meeting-alarm-intake` | Meeting Alarm 1 · Telegram intake | Telegram webhook, alarm bot | `meeting-alarm` |
+| `meeting-alarm-fire` | Meeting Alarm 2 · Fire alarms | exact-time alarm (Durable Object) | `meeting-alarm` |
+| `meeting-alarm-daily` | Meeting Alarm 3 · Daily 10am summary | cron 04:30 UTC (10:00 IST) | `meeting-alarm` |
+| `web-availability` | Web 1 · Availability | `/in/web/availability` | own |
+| `web-book-call` | Web 2 · Book a call | `/in/web/book-call` | own |
+| `web-enquiry` | Web 3 · Enquiries | `/in/web/enquiry` | own |
+| `web-corporate-quote` | Web 4 · Corporate quote | `/in/web/corporate-quote` | own |
+| `lead-capture` | LG 1 · Lead capture | `/in/web/lead` | own |
+| `payment-link` | PY 1 · Payment link | `/in/web/payment-link` | `payments` |
+| `payment-received` | PY 2 · Payment received | `/in/razorpay` (signed webhook) | `payments` |
+
+## How it works
+
+```
+website / Telegram / Razorpay ──► Worker front door ──► event stored once (idempotency key)
+                                     │                     │
+                     not live yet:   │                     ├─► website routes: run inline, reply as soon as the
+                     relay to Make ◄─┘                     │   automation replies; the rest (email, WhatsApp) carries on
+                     and return its reply                  └─► everything else: queue → run → retry 1, 5, 30 min → alert
+```
+
+- **Modes.** Each automation (or group) is `shadow`, `live` or `off`, stored in the `automations` table. With no row it uses `DEFAULT_MODE` (`shadow`).
+  - In **shadow** mode the engine runs every step. Reads (sheets, calendar, Claude) are real. Every outside change (message, email, payment link, calendar event, sheet write, KV write) is logged as *planned* and not sent. Records go to `shadow:<ns>`, so they never mix with live data.
+  - While none of a route's automations is live, the front door **relays the request to the Make webhook** and returns Make's reply. Make keeps doing the real work; the engine runs alongside it for comparison.
+  - Switching a route to **live** stops the relay. The engine answers and does the work, and Make for that route receives nothing more.
+- **Retries never repeat a message.** Every step's result is stored. A retry of the same event skips the steps that already succeeded and reuses their output. "Now" stays the time of the first attempt.
+- **Failures** are retried three times (after 1, 5 and 30 minutes), then reported to Pankaj on the TCA bot.
+- **Alarms** ring at the exact time, from one Durable Object per alarm (Make polled every 2 minutes). When an alarm rings, the engine first checks that its record still exists.
+
+## Layout
+
+```
+src/index.ts              Worker entry: fetch (front door, admin), queue consumer, cron
+src/registry.ts           the list of automations
+src/engine/               runner (steps, effects, modes), intake, alarms, store (Supabase), admin API, time helpers
+src/connectors/           Telegram, Google (Calendar, Gmail, Sheets), Razorpay, WhatsApp, Pushover, Claude, KV, Make
+src/automations/          the ten ported scenarios
+supabase/migrations/      database schema
+test/                     tests with an in-memory store and a fake network (no real calls)
+phase0/                   Make inventory (127 scenarios, classified)
+docs/PROJECT_LOG.md       decisions and progress
+```
+
+## Local checks
+
+```
+npm install
+npm test             # 50 tests, no network
+npm run typecheck
+npm run build:check  # bundles the Worker (dry run, deploys nothing)
+```
+
+## Setting up staging (needs Pankaj's approval and access)
+
+1. **Supabase**: create the project in Mumbai (ap-south-1) and run `supabase/migrations/0001_engine.sql`.
+2. **Cloudflare**: create the queues `tca-runs-staging` and `tca-runs-dlq-staging`, and a staging KV namespace (put its id in `wrangler.toml`).
+3. **Secrets**: set each one with `wrangler secret put <NAME> --env staging`. None are in code. The full list is in `src/env.ts`:
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_TOKEN`
+   - `TELEGRAM_ALARM_BOT_TOKEN`, `TELEGRAM_TCA_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`
+   - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PAGE_URL`
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN_CALENDAR`, `GOOGLE_REFRESH_TOKEN_GMAIL`, `GOOGLE_REFRESH_TOKEN_SHEETS`
+   - `WHATSAPP_TOKEN`, `PUSHOVER_APP_TOKEN`, `PUSHOVER_USER_KEY`, `ANTHROPIC_API_KEY`
+   - while Make runs: `MAKE_API_TOKEN`, `MAKE_NOTIFY_HOOK_URL`, `MAKE_NOTIFY_HOOK_KEY`, `MAKE_HOOK_PY2_PAID`, and the relay targets `MAKE_HOOK_*` (the current Make webhook URL of each route)
+
+   The tokens found in plain text in the Make blueprints are rotated at cutover, not copied.
+4. **Deploy staging**: `wrangler deploy --env staging`. Do this only after Pankaj approves it.
+5. **Point traffic at the front door**. Every route keeps working, because the Worker relays to Make:
+   - website forms → `https://<worker>/in/web/<route>`
+   - alarm bot → `setWebhook` to `https://<worker>/in/telegram/alarm-bot` with `secret_token` = `TELEGRAM_WEBHOOK_SECRET`
+   - Razorpay → add a **second** webhook to `https://<worker>/in/razorpay` (events `payment_link.paid`, `payment.captured`), next to the Make one
+
+## Going live, one route at a time
+
+```
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker>/admin/automations
+curl -X PUT -H "Authorization: Bearer $ADMIN_TOKEN" -d '{"mode":"live"}' https://<worker>/admin/modes/meeting-alarm
+curl -H "Authorization: Bearer $ADMIN_TOKEN" "https://<worker>/admin/runs?status=error"
+curl -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker>/admin/runs/<runId>     # every step, planned or done
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" "https://<worker>/admin/replay/<eventId>?automation=<id>&mode=shadow"
+```
+
+Order rules:
+- `meeting-alarm` goes live **before or together with** `web-book-call`, because website bookings set alarms that Meeting Alarm 2 rings.
+- `payments` (PY 1 + PY 2) go live together, and only after the parallel week. When they do, remove the Make webhook in Razorpay.
+- Switch off the Make scenario for a route the same day it goes live. Make keeps running until each route is proven.
