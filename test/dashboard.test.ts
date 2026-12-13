@@ -20,7 +20,7 @@ describe("dashboard", () => {
   it("never puts the admin token anywhere but session storage", async () => {
     const js = await serveDashboard(["app", "app.js"])!.text();
     expect(js).toContain("sessionStorage");
-    expect(js).not.toContain("localStorage");
+    expect(js).not.toMatch(/localStorage\.setItem\("adminToken"/);
     expect(js).toContain("const esc =");
     const csp = serveDashboard(["app"])!.headers.get("Content-Security-Policy") ?? "";
     expect(csp).not.toContain("unsafe-eval");

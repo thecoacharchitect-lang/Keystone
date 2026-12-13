@@ -17,7 +17,13 @@ const MODES: Mode[] = ["live", "shadow", "off"];
  *   GET  /admin/runs/<runId>                one run with its steps
  *   POST /admin/replay/<eventId>?automation=<id>&mode=<shadow|live>   run an event again
  */
-export async function handleAdmin(p: Platform, req: Request, path: string[]): Promise<Response> {
+export async function handleAdmin(p: Platform, req: Request, rawPath: string[]): Promise<Response> {
+  let path: string[];
+  try {
+    path = rawPath.map(decodeURIComponent); // the dashboard encodes ids, e.g. scn%3Aweb-1 for scn:web-1
+  } catch {
+    return json(400, { error: "bad path" });
+  }
   const auth = req.headers.get("Authorization") ?? "";
   if (!p.env.ADMIN_TOKEN || !timingSafeEqual(auth, `Bearer ${p.env.ADMIN_TOKEN}`)) return json(401, { error: "unauthorised" });
   const url = new URL(req.url);

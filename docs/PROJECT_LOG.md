@@ -2,6 +2,19 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-13 · Keystone theme: motion and polish (local only)
+
+Pankaj asked for an innovative theme with animations and transitions. The dashboard was redesigned:
+- Night theme by default (architectural grid, slow drifting amber/violet/green light, frosted-glass panels) and a Day theme; switching sweeps the new theme in as a circle from the button. Only the theme choice is remembered in the browser.
+- Sign-in: the arch draws itself and the keystone drops into place.
+- Side rail with a sliding highlight; page-to-page transitions (fade, rise, blur); loading placeholders instead of "Loading…".
+- Scenarios as cards: app badges, cursor spotlight, pulsing dot when live, an off/shadow/live slider, filters and search, live counters.
+- Going live asks in a proper dialog; changes confirm with toasts; Ctrl K (or /) jumps to any scenario or page.
+- Scenario page: the flow as a pipeline with app badges, collapsible routes for big scenarios; after a test run the steps that ran light up in order, and the step timeline shows timings.
+- All motion is switched off for people who set "reduce motion".
+- Fixed: switching a mode from the dashboard failed with 404 (the key arrived URL-encoded); admin paths are now decoded once at the entry, with a test.
+- 115 tests pass; Worker bundle 324 KB gzip.
+
 ## 2026-12-13 · Name: Keystone (local only)
 
 **Decision (Pankaj, 13 Dec):** the platform is called **Keystone** (working tagline "Automations for The Coach Architect"). Dashboard now carries the name, an arch-and-keystone mark (slate #22313a, amber #d0893a) and a tab icon. To do before launch: trademark search (India, US) and domains (.com, .in).

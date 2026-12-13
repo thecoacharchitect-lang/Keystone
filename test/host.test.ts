@@ -140,7 +140,13 @@ describe("admin API", () => {
     r = await handleAdmin(t.p, admin("PUT", "modes/scn:hello", { mode: "shadow" }), ["modes", "scn:hello"]);
     expect(r.status).toBe(200);
     const list = (await (await handleAdmin(t.p, admin("GET", "scenarios"), ["scenarios"])).json()) as any;
-    expect(list[0]).toMatchObject({ id: "hello", mode: "shadow", version: 2 });
+    expect(list[0]).toMatchObject({ id: "hello", mode: "shadow", version: 2, apps: ["gateway", "telegram"] });
+
+    // the dashboard sends the key URL-encoded
+    r = await handleAdmin(t.p, admin("PUT", "modes/scn%3Ahello", { mode: "off" }), ["modes", "scn%3Ahello"]);
+    expect(r.status).toBe(200);
+    const after = (await (await handleAdmin(t.p, admin("GET", "scenarios"), ["scenarios"])).json()) as any;
+    expect(after[0].mode).toBe("off");
   });
 
   it("imports from Make: secrets out of the blueprint, credentials out of data stores, relay to the Make hook", async () => {

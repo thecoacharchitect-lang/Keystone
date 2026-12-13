@@ -72,6 +72,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
         makeScenarioId: s.makeScenarioId,
         version: s.version,
         modules: [...modulesOf(s.blueprint.flow)].length,
+        apps: [...new Set([...modulesOf(s.blueprint.flow)].map((x) => x.module.split(":")[0]))].filter((a) => a !== "builtin"),
       })),
     );
     return json(200, rows);
