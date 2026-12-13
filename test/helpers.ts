@@ -4,6 +4,9 @@ import { MemoryStore } from "../src/engine/store";
 import type { Automation, EngineEvent, Mode } from "../src/engine/types";
 import type { Env } from "../src/env";
 import { _clearGoogleTokens } from "../src/connectors/google";
+import type { Platform } from "../src/engine/intake";
+import type { QueueMessage } from "../src/env";
+import { MemoryPlatformStore } from "../src/platform/store";
 
 export interface Call {
   method: string;
@@ -34,7 +37,7 @@ export function fakeFetch(handlers: [string, Handler][] = []) {
       try {
         body = JSON.parse(raw);
       } catch {
-        body = raw;
+        body = /^[\w%.-]+=/.test(raw) && !raw.includes("\n") ? Object.fromEntries(new URLSearchParams(raw)) : raw;
       }
     } else if (raw instanceof URLSearchParams) body = Object.fromEntries(raw);
     const c: Call = { method: init.method ?? "GET", url, body, headers: init.headers ?? {} };
@@ -64,6 +67,7 @@ export function testEnv(over: Partial<Env> = {}): Env {
     SUPABASE_URL: "https://db.test",
     SUPABASE_SERVICE_ROLE_KEY: "x",
     ADMIN_TOKEN: "admin-secret",
+    CONNECTIONS_KEY: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
     TELEGRAM_ALARM_BOT_TOKEN: "ALARMBOT",
     TELEGRAM_TCA_BOT_TOKEN: "TCABOT",
     TELEGRAM_WEBHOOK_SECRET: "tg-secret",
@@ -114,4 +118,24 @@ export function clientRow(cells: Record<number, string>): string[] {
   const r = Array(53).fill("");
   for (const [k, v] of Object.entries(cells)) r[Number(k)] = v;
   return r;
+}
+
+/** A Platform with in-memory stores and a fake fetch; `settle` waits for background work. */
+export function testPlatform(opts: { env?: any; handlers?: any[]; now?: string } = {}) {
+  const store = new MemoryStore();
+  const scenarios = new MemoryPlatformStore();
+  const f = fakeFetch(opts.handlers ?? []);
+  const env = testEnv(opts.env);
+  const queued: { msg: QueueMessage; delay?: number }[] = [];
+  const pending: Promise<unknown>[] = [];
+  const p: Platform = {
+    env,
+    store,
+    scenarios,
+    deps: { env, store, alarms: new MemoryAlarmScheduler(), fetch: f.fetch, ...(opts.now ? { clock: () => new Date(opts.now!) } : {}) },
+    enqueue: async (msg, delay) => void queued.push({ msg, delay }),
+    waitUntil: (x) => void pending.push(x),
+    fetch: f.fetch,
+  };
+  return { p, store, scenarios, calls: f.calls, queued, settle: () => Promise.all(pending) };
 }

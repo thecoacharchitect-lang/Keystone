@@ -4,7 +4,7 @@ import type { RecordStore } from "./store";
 /** live: does the work. shadow: runs, logs, sends nothing outside. off: not run. */
 export type Mode = "live" | "shadow" | "off";
 
-export type Source = "web" | "telegram" | "razorpay" | "alarm" | "cron";
+export type Source = "web" | "telegram" | "razorpay" | "alarm" | "cron" | "hook" | "schedule" | "manual" | "subscenario";
 
 export interface EngineEvent {
   id: string;

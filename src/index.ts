@@ -1,6 +1,7 @@
 import type { Env, QueueMessage } from "./env";
 import { handleAdmin } from "./engine/admin";
 import { alert, handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb, platformFor } from "./engine/intake";
+import { handleHook, handleSchedule } from "./platform/host";
 
 export { AlarmTimer } from "./engine/alarms";
 
@@ -12,6 +13,7 @@ export default {
       if (parts[0] === "in" && parts[1] === "web" && parts[2]) return await handleWeb(p, req, parts[2]);
       if (parts[0] === "in" && parts[1] === "telegram" && parts[2] && req.method === "POST") return await handleTelegram(p, req, parts[2]);
       if (parts[0] === "in" && parts[1] === "razorpay" && req.method === "POST") return await handleRazorpay(p, req);
+      if (parts[0] === "hook" && parts[1]) return await handleHook(p, req, parts[1]);
       if (parts[0] === "admin") return await handleAdmin(p, req, parts.slice(1));
       if (parts[0] === "health") return new Response(JSON.stringify({ ok: true, env: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json" } });
       return new Response("not found", { status: 404 });
@@ -36,6 +38,8 @@ export default {
 
   async scheduled(controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
     const p = platformFor(env, (x) => ctx.waitUntil(x));
-    await handleCron(p, controller.cron, new Date(controller.scheduledTime));
+    // Every minute: saved scenarios on a schedule. Other crons: the Phase 1 automations.
+    if (controller.cron === "* * * * *") await handleSchedule(p, new Date(controller.scheduledTime));
+    else await handleCron(p, controller.cron, new Date(controller.scheduledTime));
   },
 } satisfies ExportedHandler<Env, QueueMessage>;

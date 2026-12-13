@@ -49,6 +49,19 @@ phase0/                   Make inventory (127 scenarios, classified)
 docs/PROJECT_LOG.md       decisions and progress
 ```
 
+## Scenario platform
+
+Scenarios are saved data, not code: Make's blueprint shape (modules, routes, filters, `{{ }}` formulas) in the `scenarios` table, run by `src/platform/interpreter.ts` with the modules in `src/platform/modules/`.
+
+- `POST /hook/<path>`: a scenario's webhook. Until the scenario is live it relays to its Make webhook.
+- Timed scenarios run from the one-minute cron (`next_run_at`).
+- Import from Make: `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker>/admin/import/make/<makeScenarioId>` (add `?data=1` to copy data store records). The reply lists what still needs setting up: connections to add, secrets, modules not available yet.
+- Connections: `PUT /admin/connections/<makeConnectionId>` with `{"app":"telegram","label":"TCA bot","secret":{"token":"..."}}`. Google connections hold `{"refresh_token":"..."}`; Razorpay `{"key_id","key_secret"}`; WhatsApp `{"token"}`. Stored encrypted.
+- Secrets used as `{{secret.name}}`: `PUT /admin/secrets/<name>` with `{"value":"..."}`.
+- Test a scenario: `POST /admin/scenarios/<id>/run?mode=shadow` with the trigger bundle as the JSON body; the reply shows every step.
+- Mode per scenario: `PUT /admin/modes/scn:<id>` with `{"mode":"shadow"|"live"|"off"}`.
+- `npx vite-node scripts/import-check.ts` runs the importer over the blueprints in `.private/bp/` and prints what each needs (secret names only).
+
 ## Local checks
 
 ```
@@ -63,7 +76,7 @@ npm run build:check  # bundles the Worker (dry run, deploys nothing)
 1. **Supabase**: create the project in Mumbai (ap-south-1) and run `supabase/migrations/0001_engine.sql`.
 2. **Cloudflare**: create the queues `tca-runs-staging` and `tca-runs-dlq-staging`, and a staging KV namespace (put its id in `wrangler.toml`).
 3. **Secrets**: set each one with `wrangler secret put <NAME> --env staging`. None are in code. The full list is in `src/env.ts`:
-   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_TOKEN`
+   - `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_TOKEN`, `CONNECTIONS_KEY` (`openssl rand -base64 32`; keep a copy offline: without it stored credentials cannot be read)
    - `TELEGRAM_ALARM_BOT_TOKEN`, `TELEGRAM_TCA_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`
    - `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, `RAZORPAY_PAGE_URL`
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `GOOGLE_REFRESH_TOKEN_CALENDAR`, `GOOGLE_REFRESH_TOKEN_GMAIL`, `GOOGLE_REFRESH_TOKEN_SHEETS`

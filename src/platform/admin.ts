@@ -1,0 +1,158 @@
+/**
+ * Admin API for the scenario platform (same bearer token as the engine admin):
+ *   GET    /admin/scenarios                       list, with mode and next run
+ *   GET    /admin/scenarios/<id>                  one scenario, its versions and setup check
+ *   PUT    /admin/scenarios/<id>                  save (new version)
+ *   DELETE /admin/scenarios/<id>                  archive
+ *   POST   /admin/scenarios/<id>/run?mode=shadow  run now with the JSON body as the trigger bundle
+ *   POST   /admin/import/make/<makeId>?data=1     import from Make (data=1 also copies data store records)
+ *   GET    /admin/connections                     list (no credentials)
+ *   PUT    /admin/connections/<id>                {app, label, secret:{...}, config:{...}}
+ *   GET    /admin/secrets                         names only
+ *   PUT    /admin/secrets/<name>                  {value}
+ *   GET    /admin/data-stores[/<id>]              data stores, or one store's records
+ */
+import type { Platform } from "../engine/intake";
+import { store as storeEvent } from "../engine/intake";
+import { resolveMode, runAutomation } from "../engine/runner";
+import type { Mode } from "../engine/types";
+import { encrypt } from "./crypto";
+import { services } from "./host";
+import { TRIGGERS } from "./interpreter";
+import { importFromMake, withNextRun } from "./make-import";
+import { MODULES } from "./modules";
+import { automationId, modulesOf, scenarioAutomation } from "./scenario";
+import type { Blueprint, Scenario } from "./types";
+
+const json = (status: number, body: unknown) => new Response(JSON.stringify(body, null, 2), { status, headers: { "Content-Type": "application/json" } });
+const MODES: Mode[] = ["live", "shadow", "off"];
+const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
+
+/** What a scenario still needs before it can run: modules, connections, secrets. */
+export async function setupCheck(p: Platform, bp: Blueprint) {
+  const unsupported = new Set<string>();
+  const connIds = new Set<string>();
+  for (const m of modulesOf(bp.flow ?? [])) {
+    if (!MODULES[m.module] && !TRIGGERS.has(m.module)) unsupported.add(m.module);
+    const c = m.parameters?.__IMTCONN__ ?? m.parameters?.__IMTKEY__ ?? m.parameters?.apiKeyAccount ?? m.parameters?.apiKeyCredential;
+    if (c !== undefined && c !== null && c !== "") connIds.add(String(c));
+  }
+  const have = new Set((await p.scenarios.listConnections()).map((c) => c.id));
+  const secretRefs = new Set([...JSON.stringify(bp.flow ?? []).matchAll(/secret\.([a-z0-9_]+)/g)].map((m) => m[1]));
+  const secrets = new Set(await p.scenarios.secretNames());
+  return {
+    ready: !unsupported.size && [...connIds].every((c) => have.has(c)) && [...secretRefs].every((s) => secrets.has(s)),
+    unsupportedModules: [...unsupported],
+    missingConnections: [...connIds].filter((c) => !have.has(c)),
+    missingSecrets: [...secretRefs].filter((s) => !secrets.has(s)),
+  };
+}
+
+export async function handlePlatformAdmin(p: Platform, req: Request, path: string[]): Promise<Response | null> {
+  const url = new URL(req.url);
+  const [what, id, action] = path;
+  const m = req.method;
+
+  if (what === "scenarios" && !id && m === "GET") {
+    const list = await p.scenarios.listScenarios();
+    const rows = await Promise.all(
+      list.map(async (s) => ({
+        id: s.id,
+        name: s.name,
+        mode: await resolveMode(p.deps, { id: automationId(s.id) }),
+        modeKey: automationId(s.id),
+        hook: s.hook,
+        schedule: s.schedule,
+        nextRunAt: s.nextRunAt,
+        makeScenarioId: s.makeScenarioId,
+        version: s.version,
+        modules: [...modulesOf(s.blueprint.flow)].length,
+      })),
+    );
+    return json(200, rows);
+  }
+
+  if (what === "scenarios" && id && !action && m === "GET") {
+    const s = await p.scenarios.getScenario(id);
+    if (!s) return json(404, { error: "not found" });
+    return json(200, { scenario: s, mode: await resolveMode(p.deps, { id: automationId(s.id) }), versions: await p.scenarios.versions(id), setup: await setupCheck(p, s.blueprint) });
+  }
+
+  if (what === "scenarios" && id && !action && m === "PUT") {
+    if (!ID.test(id)) return json(400, { error: "id: lowercase letters, digits and dashes" });
+    const body = (await req.json()) as Partial<Scenario> & { note?: string };
+    if (!body.name || !Array.isArray(body.blueprint?.flow)) return json(400, { error: "name and blueprint.flow are required" });
+    if (body.hook && !ID.test(body.hook)) return json(400, { error: "hook: lowercase letters, digits and dashes" });
+    const prev = await p.scenarios.getScenario(id);
+    const s = withNextRun(
+      {
+        id,
+        name: body.name,
+        description: body.description,
+        blueprint: body.blueprint,
+        hook: body.hook ?? null,
+        schedule: body.schedule ?? { type: "immediately" },
+        tz: body.tz ?? "Asia/Kolkata",
+        relaySecret: body.relaySecret ?? prev?.relaySecret ?? null,
+        makeScenarioId: body.makeScenarioId ?? prev?.makeScenarioId ?? null,
+        archived: false,
+      },
+      new Date(),
+    );
+    try {
+      const saved = await p.scenarios.saveScenario(s, body.note);
+      return json(200, { scenario: saved, setup: await setupCheck(p, saved.blueprint) });
+    } catch (e) {
+      return json(409, { error: (e as Error).message });
+    }
+  }
+
+  if (what === "scenarios" && id && !action && m === "DELETE") {
+    const s = await p.scenarios.getScenario(id);
+    if (!s) return json(404, { error: "not found" });
+    await p.scenarios.saveScenario({ ...s, archived: true, nextRunAt: null }, "archived");
+    await p.store.setMode(automationId(id), "off");
+    return json(200, { archived: id });
+  }
+
+  if (what === "scenarios" && id && action === "run" && m === "POST") {
+    const s = await p.scenarios.getScenario(id);
+    if (!s) return json(404, { error: "not found" });
+    const mode = (url.searchParams.get("mode") as Mode | null) ?? "shadow";
+    if (!MODES.includes(mode) || mode === "off") return json(400, { error: "mode must be shadow or live" });
+    const text = await req.text();
+    const payload = text ? JSON.parse(text) : {};
+    const ev = await storeEvent(p, "manual", s.id, payload, text, `manual:${crypto.randomUUID()}`);
+    const event = (await p.store.getEvent(ev.id))!;
+    const res = await runAutomation(scenarioAutomation(s, services(p)), event, p.deps, mode);
+    return json(200, { runId: res.runId, status: res.status, error: res.error?.message, response: res.response, steps: res.steps });
+  }
+
+  if (what === "import" && id === "make" && action && m === "POST") {
+    if (!/^\d+$/.test(action)) return json(400, { error: "Make scenario id must be a number" });
+    const r = await importFromMake(p, Number(action), { copyData: url.searchParams.get("data") === "1" });
+    return json(200, { ...r, setup: await setupCheck(p, r.scenario.blueprint) });
+  }
+
+  if (what === "connections" && !id && m === "GET") return json(200, await p.scenarios.listConnections());
+  if (what === "connections" && id && m === "PUT") {
+    const b = (await req.json()) as { app: string; label: string; secret: Record<string, string>; config?: Record<string, string> };
+    if (!b.app || !b.label || !b.secret || typeof b.secret !== "object") return json(400, { error: "app, label and secret are required" });
+    await p.scenarios.putConnection({ id, app: b.app, label: b.label, config: b.config, secret: await encrypt(p.env.CONNECTIONS_KEY, JSON.stringify(b.secret)) });
+    return json(200, { id, app: b.app, label: b.label });
+  }
+
+  if (what === "secrets" && !id && m === "GET") return json(200, await p.scenarios.secretNames());
+  if (what === "secrets" && id && m === "PUT") {
+    if (!/^[a-z0-9_]{1,64}$/.test(id)) return json(400, { error: "name: lowercase letters, digits and _" });
+    const { value } = (await req.json()) as { value: string };
+    if (typeof value !== "string" || !value) return json(400, { error: "value is required" });
+    await p.scenarios.putSecret(id, await encrypt(p.env.CONNECTIONS_KEY, value));
+    return json(200, { name: id });
+  }
+
+  if (what === "data-stores" && !id && m === "GET") return json(200, await p.scenarios.listDataStores());
+  if (what === "data-stores" && id && m === "GET") return json(200, await p.store.records.list(`ds:${id}`));
+
+  return null;
+}

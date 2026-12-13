@@ -1,27 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { handleAdmin } from "../src/engine/admin";
-import { MemoryAlarmScheduler } from "../src/engine/alarms";
-import { handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb, type Platform } from "../src/engine/intake";
-import { MemoryStore } from "../src/engine/store";
-import type { QueueMessage } from "../src/env";
-import { fakeFetch, testEnv } from "./helpers";
+import { handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb } from "../src/engine/intake";
+import { testPlatform } from "./helpers";
 
-function platform(opts: { env?: any; handlers?: any[] } = {}) {
-  const store = new MemoryStore();
-  const f = fakeFetch(opts.handlers ?? []);
-  const env = testEnv(opts.env);
-  const queued: { msg: QueueMessage; delay?: number }[] = [];
-  const pending: Promise<unknown>[] = [];
-  const p: Platform = {
-    env,
-    store,
-    deps: { env, store, alarms: new MemoryAlarmScheduler(), fetch: f.fetch },
-    enqueue: async (msg, delay) => void queued.push({ msg, delay }),
-    waitUntil: (x) => void pending.push(x),
-    fetch: f.fetch,
-  };
-  return { p, store, calls: f.calls, queued, settle: () => Promise.all(pending) };
-}
+const platform = testPlatform;
 
 const enquiry = { name: "R", email: "r@x.in", consent: "on" };
 

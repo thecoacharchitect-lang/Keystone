@@ -19,6 +19,9 @@ export interface Env {
   // Admin API (v1: bearer token; dashboard with two-step login comes next)
   ADMIN_TOKEN: string;
 
+  // Scenario platform: encrypts connection credentials and secrets (base64 of 32 random bytes)
+  CONNECTIONS_KEY: string;
+
   // Telegram
   TELEGRAM_ALARM_BOT_TOKEN: string; // Meeting Alarm bot (website call alerts too)
   TELEGRAM_TCA_BOT_TOKEN: string; // bot that posts in client groups and to Pankaj

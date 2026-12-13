@@ -2,6 +2,36 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-13 · Pivot: a scenario platform, not hand-coded scenarios (local only)
+
+**Decision (Pankaj, 13 Dec):** build an in-house replacement for Make that runs every current scenario and lets new ones be created later, not each scenario written as code. Dashboard (list, on/off/test mode, run history) by the 15 Jan cutover; visual drag-and-drop builder after launch (Phase 6).
+
+**Done**
+- Scenarios are saved data in Make's own blueprint shape (`scenarios` table, every version kept), so Make scenarios import unchanged.
+- Formula engine for Make's `{{ }}` formulas: ~90 functions, moment-style dates in Asia/Kolkata, Make's 1-based `get`, hashes.
+- Scenario runner with Make's rules: every passing router route runs in order, filters (OR of AND groups, text/number/date/array/boolean operators), one run of the rest of the route per bundle, empty search ends the route, aggregators, error handlers (Ignore, Resume, Break, Commit, Rollback), webhook replies mid-run, subscenarios.
+- Module library: webhooks, router, iterator, aggregators, variables, JSON, data stores, subscenarios, HTTP (v3 + v4), Google Sheets/Calendar/Gmail, Telegram, WhatsApp Cloud, Claude, Razorpay, Make API, Zoom. Credentials come from stored connections.
+- Every module call is a logged step; outside changes only happen in live mode (shadow runs plan them); a retried run never repeats a message, email or payment link.
+- Storage: scenarios, versions, connections and secrets (AES-GCM encrypted with the `CONNECTIONS_KEY` Worker secret), data stores (`records` under `ds:<id>`). Migration `0002_platform.sql`.
+- Triggers: `/hook/<path>` per scenario (relays to its Make webhook until live), Telegram updates, timed runs from Make's schedules (daily, weekly, monthly, every N minutes with time windows, once) via a one-minute cron.
+- Make importer (`POST /admin/import/make/<id>`): pulls blueprint, schedule, webhook URL and data stores through the Make API (read only). Secrets written inline in blueprints (bot tokens, Pushover keys, Make hook URLs, API keys) are moved to the encrypted secrets store and become `{{secret.name}}`; Razorpay keys kept in a Make data store become secret reads. Run logs blank secret values.
+- Admin API for the dashboard: scenarios (list, read, save, archive, run now in shadow/live), setup check (missing modules, connections, secrets), connections, secrets, data stores, modes.
+- Proof: the ten Phase 1 Make blueprints, imported as they are, give the same results as the hand-written versions on the same inputs (22 tests). All 10 import with no missing modules. 109 tests pass; worker bundle 298 KB gzip.
+
+**Changed from the Phase 1 build**
+- The hand-written Phase 1 automations stay as reference tests; the imported scenarios replace them for the cutover.
+- Imported Meeting Alarm 2 runs every 2 minutes as in Make. The hand-written version used exact-time alarms instead; we can switch the imported one to that later (timed runs are a last resort).
+
+**Known differences from Make (small)**
+- Make data stores coerce field types to the store's structure (a chat id saved as text); ours keep the value's own type. Structures are imported but not yet applied.
+- Gmail "watch emails" and other polling triggers need an event source here (Gmail push); none of the Phase 1 scenarios use them.
+- Remaining long-tail modules (Instagram, Facebook, LinkedIn, Apify, Tally watch) are reported by the importer as not yet available; built during Phase 2 as each scenario moves.
+
+**Next**
+- Dashboard (target 15 Jan), then import the other 88 scenarios and build the missing modules as they come up.
+
+**Still waiting on Pankaj:** GitHub, Supabase and Cloudflare access; the two decisions below; Scenario 3, Trial Market Research, the retire list.
+
 ## 2026-12-13 · Phase 1 engine and the ten scenarios built (local only)
 
 **Done**

@@ -5,12 +5,16 @@ import { verifyWebhookSignature } from "../connectors/razorpay";
 import { DurableAlarmScheduler } from "./alarms";
 import { resolveMode, runAutomation, type RunDeps } from "./runner";
 import { SupabaseStore, type Store } from "./store";
+import { SupabasePlatformStore, type PlatformStore } from "../platform/store";
+import { resolveAutomation } from "../platform/host";
 import type { AlarmPayload, Automation, EngineEvent, Mode, Source, SyncResponse } from "./types";
 
 /** What the handlers need from the outside world; tests pass fakes. */
 export interface Platform {
   env: Env;
   store: Store;
+  /** Saved scenarios, connections and secrets. */
+  scenarios: PlatformStore;
   deps: RunDeps;
   enqueue(msg: QueueMessage, delaySeconds?: number): Promise<void>;
   waitUntil(p: Promise<unknown>): void;
@@ -23,6 +27,7 @@ export function platformFor(env: Env, waitUntil: (p: Promise<unknown>) => void):
   return {
     env,
     store,
+    scenarios: new SupabasePlatformStore(env.SUPABASE_URL, env.SUPABASE_SERVICE_ROLE_KEY),
     deps: { env, store, alarms },
     enqueue: async (msg, delaySeconds) => void (await env.RUNS.send(msg, delaySeconds ? { delaySeconds } : undefined)),
     waitUntil,
@@ -30,10 +35,10 @@ export function platformFor(env: Env, waitUntil: (p: Promise<unknown>) => void):
   };
 }
 
-const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
-const jsonResponse = (status: number, body: unknown, extra: Record<string, string> = {}) =>
+export const CORS = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "GET, POST, OPTIONS", "Access-Control-Allow-Headers": "Content-Type" };
+export const jsonResponse = (status: number, body: unknown, extra: Record<string, string> = {}) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json", ...extra } });
-const toResponse = (r: SyncResponse) => new Response(r.body, { status: r.status, headers: r.headers });
+export const toResponse = (r: SyncResponse) => new Response(r.body, { status: r.status, headers: r.headers });
 
 /** The Make webhook each route relays to while none of its automations is live. */
 const RELAY: Record<string, keyof Env> = {
@@ -50,12 +55,12 @@ async function modes(p: Platform, list: Automation[]): Promise<Mode[]> {
   return Promise.all(list.map((a) => resolveMode(p.deps, a)));
 }
 
-async function store(p: Platform, source: Source, name: string, payload: unknown, raw: string | undefined, idem: string) {
+export async function store(p: Platform, source: Source, name: string, payload: unknown, raw: string | undefined, idem: string) {
   return p.store.insertEvent({ source, name, payload, raw, receivedAt: new Date().toISOString() }, idem);
 }
 
 /** Forwards the original request to Make and passes Make's reply back unchanged. */
-async function relay(p: Platform, url: string, method: string, search: string, contentType: string | null, raw: string): Promise<Response> {
+export async function relay(p: Platform, url: string, method: string, search: string, contentType: string | null, raw: string): Promise<Response> {
   const res = await p.fetch(url + search, {
     method,
     headers: contentType ? { "Content-Type": contentType } : {},
@@ -67,7 +72,7 @@ async function relay(p: Platform, url: string, method: string, search: string, c
   return new Response(await res.text(), { status: res.status, headers });
 }
 
-function parsePayload(raw: string, contentType: string, query: URLSearchParams): any {
+export function parsePayload(raw: string, contentType: string, query: URLSearchParams): any {
   const out: Record<string, unknown> = Object.fromEntries(query);
   if (!raw) return out;
   if (contentType.includes("application/x-www-form-urlencoded")) return { ...out, ...Object.fromEntries(new URLSearchParams(raw)) };
@@ -110,7 +115,7 @@ export async function handleWeb(p: Platform, req: Request, name: string): Promis
  * gives it; the rest of the run (emails, WhatsApp) carries on afterwards. If the run fails after
  * replying, it is queued for a retry, which skips the steps that already succeeded.
  */
-async function runInline(p: Platform, a: Automation, eventId: string): Promise<Response> {
+export async function runInline(p: Platform, a: Automation, eventId: string): Promise<Response> {
   const event = (await p.store.getEvent(eventId)) as EngineEvent;
   let release!: (r: SyncResponse | undefined) => void;
   const replied = new Promise<SyncResponse | undefined>((r) => (release = r));
@@ -173,7 +178,7 @@ const RETRY_DELAYS = [60, 300, 1800];
 
 /** Queue consumer: runs one automation for one event; retries 3 times (1, 5, 30 min), then alerts. */
 export async function handleQueueMessage(p: Platform, msg: { body: QueueMessage; attempts: number; ack(): void; retry(o?: { delaySeconds?: number }): void }): Promise<void> {
-  const a = byId(msg.body.automationId);
+  const a = await resolveAutomation(p, msg.body.automationId);
   const event = await p.store.getEvent(msg.body.eventId);
   if (!a || !event) {
     msg.ack();
