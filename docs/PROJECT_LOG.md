@@ -2,6 +2,18 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-13 · Theme: Living Blueprint, motion first (local only)
+
+**Decision (Pankaj, 13 Dec):** "use blueprint with motion first approach". The choice came after three rounds of concepts: Blueprint, Constellation and Aurora; then Load-bearing, Living Type and Fold; then Loom, Departures and Skyline. Living Blueprint replaces the night-glass theme below.
+- Night is a deep blueprint sheet and Day is a whiteprint (cream paper, navy ink). Amber is the accent, green means live, violet means shadow.
+- The page is drawn in: the grid fades up, headings type themselves in, dimension lines draw across, a scan band sweeps the sheet, and guide lines follow the pointer.
+- A drawing title block shows the live, shadow and off counts, who drew it and who checked it, and the date.
+- Each scenario is a track with one diamond station per app. Pulses run along the track (two fast green ones when live, one slow violet one in shadow), and stations flash as a pulse passes. Switching a scenario live sends a surge down its track.
+- On a scenario's page, the pipeline is a drawn spine and a spark runs down it. After a test run, the steps that ran glow in their run colour.
+- The narrow rail has an amber frame with a turning dashed ring that slides to the current page.
+- Everything stays off for people who set "reduce motion". No external fonts or scripts, and the security policy is unchanged.
+- 115 tests pass and the build check passes. Nothing deployed.
+
 ## 2026-12-13 · Keystone theme: motion and polish (local only)
 
 Pankaj asked for an innovative theme with animations and transitions. The dashboard was redesigned:
