@@ -2,6 +2,31 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · All connections for the 10 Phase 1 scenarios are in and checked
+
+**Done**
+- "Sign in with Google" is built and live on staging. Google Cloud project "Keystone": 4 APIs enabled, consent screen In production (so sign-ins don't expire after 7 days), client "Keystone staging". The client id and secret are Worker secrets, entered by Pankaj.
+- Public home, privacy and terms pages on the Worker, which Google's Branding page needs.
+- Each connection, and how it was checked:
+
+| Connection | How it was checked |
+|---|---|
+| Google Sheets and Drive (thecoacharchitect@) | real read: 3 rows from the operations sheet |
+| Gmail (director@) | saved through Google sign-in |
+| Google Calendar (director@) | saved through Google sign-in |
+| Telegram @TCA_premium_bot | real `getMe` |
+| WhatsApp (the_mindhood_365) | permanent token from the new system user "Keystone" on the new Meta app "Keystone" (unpublished, own number only) |
+| Cloudflare Sites KV | token verified; 4 keys read |
+
+- The Connect page now lists "Still needed" connections: none are left.
+
+**Lessons**
+- An http-apikey connection needs its settings (`{"header":"Authorization","prefix":"Bearer"}`). This one was saved without them and was fixed in the database.
+
+**Next**
+- Shadow comparison: events must reach Keystone too. Each Make webhook source (website forms, Telegram bot, Razorpay) points at Keystone's `/hook/<path>`. Keystone runs the scenario in shadow and relays the same request to Make, so Make keeps doing the real work. Each re-pointing needs Pankaj's yes.
+- GitHub organization and private repo, then push.
+
 ## 2026-12-14 · Staging is live on free plans; the 10 Phase 1 scenarios are imported in shadow
 
 **Decisions (Pankaj)**
