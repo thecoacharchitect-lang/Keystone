@@ -108,6 +108,34 @@ describe("subscenarios", () => {
   });
 });
 
+describe("Make API calls that schedule other scenarios", () => {
+  it("run natively when the target is on the platform, and still go to Make when it is not", async () => {
+    const t = await setup(
+      [
+        { id: 2, module: "make:makeApiCall", parameters: { __IMTCONN__: 88 }, mapper: { url: "/v2/scenarios/8256364", method: "PATCH", body: '{"scheduling": "{\\"type\\":\\"once\\",\\"date\\":\\"2026-12-14T09:00:00.000Z\\"}"}' } },
+        { id: 3, module: "make:makeApiCall", parameters: { __IMTCONN__: 88 }, mapper: { url: "/v2/scenarios/8256364/start", method: "POST", body: "{}" } },
+        { id: 4, module: "make:makeApiCall", parameters: { __IMTCONN__: 88 }, mapper: { url: "/v2/scenarios/999/start", method: "POST", body: "{}" } },
+        tg(5, "{{2.body.native}} {{2.body.scenario.nextExec}}"),
+      ],
+      {},
+      { now: "2026-12-14T04:30:00Z", handlers: [["eu1.make.com/api/v2/scenarios/999/start", () => ({ scenario: { id: 999 } })]] },
+    );
+    await t.scenarios.putConnection({ id: "88", app: "make", label: "Make", config: { base_url: "https://eu1.make.com/api" }, secret: await encrypt(KEY, JSON.stringify({ token: "MK" })) });
+    await t.scenarios.saveScenario({ id: "calls-callback", name: "Callback", makeScenarioId: 8256364, hook: null, schedule: { type: "on-demand" }, tz: "Asia/Kolkata", blueprint: { flow: [tg(1, "cb")] } });
+    const res = await handleHook(t.p, post("/hook/demo", {}), "demo");
+    await res.text();
+    const { msg } = queueMsg(t.queued[0].msg);
+    await handleQueueMessage(t.p, msg);
+    const target = (await t.scenarios.getScenario("calls-callback"))!;
+    expect(target.schedule).toEqual({ type: "once", date: "2026-12-14T09:00:00.000Z" });
+    expect(target.nextRunAt).toBe("2026-12-14T09:00:00.000Z");
+    expect(t.queued.some((q) => q.msg.automationId.endsWith("calls-callback"))).toBe(true);
+    const make = t.calls.filter((c) => c.url.includes("make.com"));
+    expect(make.map((c) => c.url)).toEqual(["https://eu1.make.com/api/v2/scenarios/999/start"]);
+    expect(tgTexts(t.calls).map((x) => x.text)).toEqual(["true 2026-12-14T09:00:00.000Z"]);
+  });
+});
+
 describe("admin API", () => {
   it("saves scenarios with versions, reports what is missing, stores credentials encrypted, runs in shadow", async () => {
     const t = testPlatform();

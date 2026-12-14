@@ -41,6 +41,20 @@ export function services(p: Platform, depth = 0): Services {
       return c;
     },
     secrets: () => (secrets ??= loadSecrets(p)),
+    async scenarioControl(ref, action, mode) {
+      const s = await findScenario(p, ref);
+      if (!s) return null;
+      if ("schedule" in action) {
+        const nextRunAt = nextRun(action.schedule, p.deps.clock?.() ?? new Date(), s.tz)?.toISOString() ?? null;
+        if (mode !== "live") return { id: s.id, schedule: action.schedule, nextRunAt };
+        const { version: _v, ...rest } = s;
+        await p.scenarios.saveScenario({ ...rest, schedule: action.schedule, nextRunAt }, "schedule set by another scenario");
+        return { id: s.id, schedule: action.schedule, nextRunAt };
+      }
+      const ev = await store(p, "schedule", s.id, { startedBy: "scenario" }, undefined, `start:${s.id}:${crypto.randomUUID()}`);
+      await p.enqueue({ eventId: ev.id, automationId: automationId(s.id), ...(mode === "live" ? {} : { mode: "shadow" as const }) });
+      return { id: s.id, schedule: s.schedule, nextRunAt: s.nextRunAt ?? null };
+    },
     async callScenario(ref, input, wait, mode: Mode) {
       const s = await findScenario(p, ref);
       if (!s) throw new Error(`Subscenario ${ref} is not on the platform yet`);

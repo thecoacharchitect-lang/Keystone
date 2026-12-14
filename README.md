@@ -60,7 +60,8 @@ Drafting uses Claude Opus 5.5 by default (`DRAFT_MODEL` to change it) with serve
 - `POST /hook/<path>`: a scenario's webhook. Until the scenario is live it relays to its Make webhook.
 - Timed scenarios run from the one-minute cron (`next_run_at`).
 - Import from Make: `curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" https://<worker>/admin/import/make/<makeScenarioId>` (add `?data=1` to copy data store records). The reply lists what still needs setting up: connections to add, secrets, modules not available yet.
-- Connections: `PUT /admin/connections/<makeConnectionId>` with `{"app":"telegram","label":"TCA bot","secret":{"token":"..."}}`. Google connections hold `{"refresh_token":"..."}`; Razorpay `{"key_id","key_secret"}`; WhatsApp `{"token"}`. Stored encrypted.
+- Connections: `PUT /admin/connections/<makeConnectionId>` with `{"app":"telegram","label":"TCA bot","secret":{"token":"..."}}`. Google connections hold `{"refresh_token":"..."}`; Razorpay `{"key_id","key_secret"}`; WhatsApp `{"token"}`; Facebook/Instagram/Ads `{"access_token"}` (a long-lived or system-user token; add `"page_access_token"` to skip the page-token lookup); LinkedIn `{"access_token"}`; Apify `{"token"}`; Zoom `{"account_id","client_id","client_secret"}`; Make `{"token"}`. Stored encrypted.
+- Make API calls that set another scenario's schedule (`PATCH /v2/scenarios/<id>` with `scheduling`) or start it (`POST .../start`) run natively once that scenario is on the platform: it gets the schedule and `next_run_at`, or a queued run. Until then they still go to Make.
 - Secrets used as `{{secret.name}}`: `PUT /admin/secrets/<name>` with `{"value":"..."}`.
 - Test a scenario: `POST /admin/scenarios/<id>/run?mode=shadow` with the trigger bundle as the JSON body; the reply shows every step.
 - Mode per scenario: `PUT /admin/modes/scn:<id>` with `{"mode":"shadow"|"live"|"off"}`.

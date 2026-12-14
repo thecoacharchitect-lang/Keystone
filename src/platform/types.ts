@@ -108,6 +108,12 @@ export interface Services {
   callScenario(id: string, input: unknown, wait: boolean, mode: Mode): Promise<unknown>;
   /** Named secrets, available in formulas as {{secret.name}}. */
   secrets(): Promise<Record<string, string>>;
+  /**
+   * Changes another scenario's schedule or starts it now, when that scenario is on the platform
+   * (`id` is ours or a Make scenario id). Returns null when it is not here yet, so the caller can
+   * still ask Make. Used for Make API calls such as "run scenario X once at 14:30".
+   */
+  scenarioControl?(id: string, action: { schedule: Schedule } | { start: true }, mode: Mode): Promise<{ id: string; schedule: Schedule; nextRunAt: string | null } | null>;
 }
 
 export interface ModuleImpl {

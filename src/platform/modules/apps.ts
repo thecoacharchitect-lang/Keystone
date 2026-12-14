@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { CONFIG } from "../../config";
 import { toNum, toText } from "../expr";
-import { ModuleError, type ModuleIO, type ModuleImpl } from "../types";
+import { ModuleError, type ModuleIO, type ModuleImpl, type Schedule } from "../types";
 import { apiCallModule, isFile, request, toBytes } from "./net";
 
 // ---------- Telegram ----------
@@ -242,11 +242,47 @@ const razorpay: Record<string, ModuleImpl> = {
   ),
 };
 
+const makeApi = apiCallModule(
+  async (io) => (await io.connection()).config?.base_url ?? "https://eu1.make.com",
+  async (io) => ({ Authorization: `Token ${(await io.connection()).secret.token}` }),
+);
+
+/**
+ * "Set scenario X's schedule" (PATCH /v2/scenarios/X {scheduling}) and "start X" (POST .../start)
+ * as a native one-shot run when X is already on the platform. Anything else still goes to Make.
+ */
+export function makeScenarioAction(input: Record<string, any>): { ref: string; action: { schedule: Schedule } | { start: true } } | null {
+  const m = /^(?:https?:\/\/[^/]+)?\/?(?:api\/)?v2\/scenarios\/(\d+)(\/start|\/run)?\/?$/.exec(toText(input.url).split("?")[0]);
+  if (!m) return null;
+  const method = toText(input.method || "GET").toUpperCase();
+  if (m[2] && method === "POST") return { ref: m[1], action: { start: true } };
+  if (!m[2] && method === "PATCH") {
+    let body: any = input.body;
+    try {
+      if (typeof body === "string") body = JSON.parse(body);
+      let sched = body?.scheduling;
+      if (typeof sched === "string") sched = JSON.parse(sched);
+      if (sched?.type) return { ref: m[1], action: { schedule: sched } };
+    } catch {
+      return null;
+    }
+  }
+  return null;
+}
+
 const make: Record<string, ModuleImpl> = {
-  "make:makeApiCall": apiCallModule(
-    async (io) => (await io.connection()).config?.base_url ?? "https://eu1.make.com",
-    async (io) => ({ Authorization: `Token ${(await io.connection()).secret.token}` }),
-  ),
+  "make:makeApiCall": {
+    effect: makeApi.effect,
+    shadow: makeApi.shadow,
+    async run(io) {
+      const a = makeScenarioAction(io.input);
+      if (a && io.services.scenarioControl) {
+        const r = await io.services.scenarioControl(a.ref, a.action, io.ctx.mode === "live" ? "live" : "shadow");
+        if (r) return { statusCode: 200, headers: {}, body: { scenario: { id: r.id, scheduling: r.schedule, nextExec: r.nextRunAt }, native: true } };
+      }
+      return makeApi.run(io);
+    },
+  },
 };
 
 const zoomTokens = new Map<string, { token: string; exp: number }>();

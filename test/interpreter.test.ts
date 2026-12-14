@@ -209,9 +209,9 @@ describe("scenario runner", () => {
   });
 
   it("fails clearly on a module that is not available yet", async () => {
-    const { res } = await go([hook(), { id: 2, module: "linkedin:ShareImage" }], {});
+    const { res } = await go([hook(), { id: 2, module: "example-app:NotBuiltYet" }], {});
     expect(res.status).toBe("error");
-    expect(res.error?.message).toContain("linkedin:ShareImage is not available yet");
+    expect(res.error?.message).toContain("example-app:NotBuiltYet is not available yet");
   });
 });
 

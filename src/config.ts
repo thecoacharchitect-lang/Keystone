@@ -11,6 +11,10 @@ export const CONFIG = {
   /** WhatsApp Cloud API phone number id (own business number). */
   WA_PHONE_NUMBER_ID: "1377896432073950",
   WA_GRAPH_VERSION: "v21.0",
+  /** Facebook Pages, Instagram and Ads Insights (Meta Graph API). */
+  META_GRAPH_VERSION: "v21.0",
+  /** LinkedIn versioned REST API (YYYYMM). Versions are retired after about a year: check at staging. */
+  LINKEDIN_VERSION: "202611",
   STUDIO_BASE: "https://coach-architect.pages.dev",
   /** Make scenario started by Web 3 for the ₹99 funnel, until MSM moves in Phase 2. */
   MSM_INTAKE_SCENARIO_ID: 7742430,

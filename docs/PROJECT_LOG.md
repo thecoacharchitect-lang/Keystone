@@ -2,6 +2,42 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · All 98 Make scenarios import with no missing modules (local only)
+
+**Done**
+- Fetched every remaining blueprint from Make: 98 saved in `.private/bp/` (gitignored), with Telegram tokens, Cloudflare API tokens and long keys redacted. A grep confirms none are left in the files.
+- The importer check now reports **0 unsupported modules across all 98 scenarios**. Before this, 6 scenarios had gaps.
+- New modules (`src/platform/modules/social.ts`), all on official APIs:
+  - Facebook Page photo post and get post;
+  - Instagram photo post, comment or reply, public profile and public posts (Business Discovery);
+  - Meta Ads insights (one bundle per row, all pages);
+  - LinkedIn image post (versioned REST API: upload, then post, with text escaped);
+  - Apify API call.
+- Make API scheduling now runs natively. The callback, wake-up and LinkedIn chains (MSM 17, LM 4 and others) change another scenario's schedule ("run once at 14:30") or start it through Make's API. When the target scenario is on Keystone, Keystone now sets the schedule and the next run itself, or queues the run. In shadow mode nothing changes. Calls to a scenario that has not moved yet still go to Make.
+- 123 tests pass, the type check passes and the build check passes.
+
+**What the 98 need before they can run here**
+- 26 connections to add: Sheets ×5, Telegram bots ×5, Gmail ×2, Calendar, WhatsApp, Claude, Razorpay, Zoom, Instagram/Facebook ×3, LinkedIn, Apify, Make, and 4 HTTP API-key accounts (Cloudflare AI, Cloudflare KV, ElevenLabs, Meta CAPI).
+- 23 Make webhook URLs that other scenarios call. Each is re-pointed at Keystone when its scenario moves.
+- 28 other named secrets, mostly relay keys.
+- 6 scenarios still run on a timer in Make: Scenario 3, Meeting Alarm 2, MSM 5, Scenario 1 v3, MSM 16 and MSM 16e (both every 5 min). Each should become an event or an exact-time alarm when it moves.
+
+**Found in blueprints (plain text, never copied; rotate at cutover)**
+- A second Telegram bot token, used in raw bot URLs (MSM 7, 8c, 15, 15c, 20).
+- A Cloudflare API token, used in Scenario 2 and the WB/VE/MT/LM scenarios.
+- The shared relay key.
+- A partner ingest key (MSM 1).
+- In Keystone, each of these becomes a Wrangler secret or an encrypted connection.
+
+**Invalid in Make (they will not run there as they are)**
+- 8725737 MSM 8b, 7736010, 7909503, 7276730 Scenario 3, 7984483 MSM 9, 8164018 WAKE 2b, 7869946 MSM 8 WhatsApp sender.
+
+**To check at staging**
+- The LinkedIn API version (`LINKEDIN_VERSION`, 202611): LinkedIn retires versions after about a year.
+- The Meta app permissions:
+  - `pages_manage_posts`, `instagram_content_publish`, `instagram_manage_comments` and `ads_read`;
+  - Business Discovery, which needs `instagram_basic`.
+
 ## 2026-12-13 · Theme: Living Blueprint, motion first (local only)
 
 **Decision (Pankaj, 13 Dec):** "use blueprint with motion first approach". The choice came after three rounds of concepts: Blueprint, Constellation and Aurora; then Load-bearing, Living Type and Fold; then Loom, Departures and Skyline. Living Blueprint replaces the night-glass theme below.

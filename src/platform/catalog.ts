@@ -77,6 +77,15 @@ export const CATALOG: Record<string, ModuleDoc> = {
   "anthropic-claude:simpleTextPrompt": { title: "Claude: prompt", input: "model, max_tokens, textPrompt, systemPrompt", output: "{result}" },
   "anthropic-claude:createAMessage": { title: "Claude: message", input: "model, max_tokens, system, messages [{role, content}]", output: "the API reply; {textResponse}" },
   "razorpay:makeAPICall": { title: "Razorpay: API call", connection: "razorpay", input: "url (e.g. /v1/payment_links), method, body", output: "{statusCode, body}" },
+  "facebook-pages:CreatePostWithPhotos": { title: "Facebook Page: photo post", connection: "facebook", input: "page_id, message, photos [{data, fileName} or {url}]", output: "{id (post id)}" },
+  "facebook-pages:GetPost": { title: "Facebook Page: get post", connection: "facebook", input: "id, page_id", output: "{id, message, full_picture, permalink_url}" },
+  "instagram-business:CreatePostPhoto": { title: "Instagram: photo post", connection: "facebook", input: "accountId, image_url (public), caption", output: "{id}" },
+  "instagram-business:CreateComment": { title: "Instagram: comment or reply", connection: "facebook", input: "id (media or comment), message", output: "{id}" },
+  "instagram-business:GetUserData": { title: "Instagram: public profile", connection: "facebook", input: "accountId (ours), username", output: "{username, name, biography, followers_count, media_count}" },
+  "instagram-business:GetUserDataMedia": { title: "Instagram: public posts", connection: "facebook", input: "accountId, username, limit", output: "one bundle per post {permalink, caption, timestamp}" },
+  "facebook-insights:GetAdAccountInsights": { title: "Meta Ads: insights", connection: "facebook", input: "adAccount (act_...), level, fields [], date_preset or since/until, time_increment, limit", output: "one bundle per row" },
+  "linkedin:ShareImage": { title: "LinkedIn: image post", connection: "linkedin", input: "data (image file), content (text), visibility", output: "{id (post urn)}" },
+  "apify:apifyApiCall": { title: "Apify: API call", connection: "apify", input: "url (e.g. /v2/acts/<actor>/runs), method, body", output: "{statusCode, body}" },
 };
 
 export const FILTER_OPERATORS =
