@@ -2,6 +2,14 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · Web 3 compared; enquiry alerts go straight to Telegram
+
+**Done**
+- Web 3 (enquiries) in shadow: contact enquiry, spam rejection and corporate lead all behave as Make's rules do.
+- Found: Make's Web 3 sends its Telegram alert through "MSM · 7 Alerts → Telegram" and its funnel through "MSM · 2 Intake"; both are switched off in Make, so enquiry alerts have not been reaching Pankaj.
+- Decision (Pankaj): in Keystone, Web 3 sends the alert straight to Telegram (Mindhood scheduler bot to Pankaj). Saved as Web 3 version 2; one real test alert arrived. Test record deleted.
+- MSM · 2 Intake (funnel) stays off, as in Make, until Pankaj decides.
+
 ## 2026-12-14 · Web 1 and Web 2 compared; Web 2 proven with one real booking
 
 **Done**
