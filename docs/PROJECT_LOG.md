@@ -2,6 +2,21 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · Web 1 and Web 2 compared; Web 2 proven with one real booking
+
+**Done**
+- Web 1 (availability): Keystone's answer matches Make's.
+- Web 2 (book a call) in shadow: rejects a 30-minute slot and a slot outside booking hours, exactly as Make's rules do; a valid slot reads the real calendar and plans every write.
+- Web 2 live test (Pankaj as the client, Fri 18 Dec 15:00 IST): calendar event with Meet link, confirmation email, WhatsApp template, Telegram alert and alarm records all worked. Pankaj confirmed every message arrived. Test records deleted; Pankaj deletes the test calendar event.
+- WhatsApp connection now proven live.
+
+**Decisions**
+- The website stays on Make for now (Pankaj does not want Keystone public yet). The contact page change was pushed and then reverted; the live site never changed, because Netlify deploys through its API, not on push.
+
+**Lessons**
+- Shadow runs write data-store records into a separate `shadow:` space; clear test records after a test.
+- Keystone cannot delete a calendar event from a test run yet.
+
 ## 2026-12-14 · All connections for the 10 Phase 1 scenarios are in and checked
 
 **Done**
