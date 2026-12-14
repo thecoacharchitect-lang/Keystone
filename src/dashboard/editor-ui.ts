@@ -515,9 +515,24 @@ function edWire() {
   $("#edRun").onclick = edTest;
 }
 
+// Forgiving: curly quotes (phones, Macs, copied text), single quotes and bare keys are accepted.
+function edParsePayload(text) {
+  const t = (text || "").trim();
+  if (!t) return {};
+  const fixed = t.replace(/[\u201C\u201D\u201E\u201F\u2033]/g, '"').replace(/[\u2018\u2019\u201A\u201B\u2032]/g, "'").replace(/\u00A0/g, " ");
+  try { return JSON.parse(fixed); } catch (first) {
+    const relaxed = fixed
+      .replace(/'((?:[^'\\]|\\.)*)'/g, (_, x) => JSON.stringify(x.replace(/\\'/g, "'")))
+      .replace(/([{,]\s*)([A-Za-z_$][\w$]*)\s*:/g, '$1"$2":')
+      .replace(/,\s*([}\]])/g, "$1");
+    try { return JSON.parse(relaxed); } catch { throw first; }
+  }
+}
+
 async function edTest() {
   let payload;
-  try { payload = JSON.parse($("#edPayload").value || "{}"); } catch (e) { $("#edRunOut").innerHTML = fail("The trigger data is not valid JSON."); return; }
+  try { payload = edParsePayload($("#edPayload").value); }
+  catch (e) { $("#edRunOut").innerHTML = fail("The trigger data is not valid JSON (" + e.message + "). Example: {\"name\": \"Asha\", \"phone\": \"9876543210\"}"); return; }
   const b = $("#edRun"); b.disabled = true;
   $("#edRunOut").innerHTML = '<p class="muted small"><span class="build"><i></i><i></i><i></i></span>Testing the draft…</p>';
   try {
