@@ -1,3 +1,4 @@
+import { googleCallback } from "./platform/oauth-google";
 import type { Env, QueueMessage } from "./env";
 import { handleAdmin } from "./engine/admin";
 import { alert, handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb, platformFor } from "./engine/intake";
@@ -16,6 +17,7 @@ export default {
       if (parts[0] === "in" && parts[1] === "razorpay" && req.method === "POST") return await handleRazorpay(p, req);
       if (parts[0] === "app" && req.method === "GET") return serveDashboard(parts) ?? new Response("not found", { status: 404 });
       if (parts[0] === "hook" && parts[1]) return await handleHook(p, req, parts[1]);
+      if (parts[0] === "oauth" && parts[1] === "google" && parts[2] === "callback" && req.method === "GET") return await googleCallback(p, req);
       if (parts[0] === "admin") return await handleAdmin(p, req, parts.slice(1));
       if (parts[0] === "health") return new Response(JSON.stringify({ ok: true, env: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json" } });
       return new Response("not found", { status: 404 });

@@ -8,7 +8,9 @@
  *   POST   /admin/scenarios/<id>/run?draft=1      run an unsaved draft {payload, blueprint} in shadow
  *   POST   /admin/import/make/<makeId>?data=1     import from Make (data=1 also copies data store records)
  *   GET    /admin/connections                     list (no credentials)
+ *   GET    /admin/connections/needed              connections scenarios use that are not added yet
  *   PUT    /admin/connections/<id>                {app, label, secret:{...}, config:{...}}
+ *   POST   /admin/oauth/google                    {id, label, kind}: Google sign-in URL for a connection
  *   GET    /admin/secrets                         names only
  *   PUT    /admin/secrets/<name>                  {value}
  *   GET    /admin/data-stores[/<id>]              data stores, or one store's records
@@ -21,6 +23,7 @@ import { resolveMode, runAutomation } from "../engine/runner";
 import type { Mode } from "../engine/types";
 import { CATALOG, fieldsOf } from "./catalog";
 import { encrypt } from "./crypto";
+import { startGoogle } from "./oauth-google";
 import { draftScenario } from "./draft";
 import { services } from "./host";
 import { TRIGGERS } from "./interpreter";
@@ -151,12 +154,30 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
   }
 
   if (what === "connections" && !id && m === "GET") return json(200, await p.scenarios.listConnections());
+  if (what === "connections" && id === "needed" && m === "GET") {
+    const [list, have] = await Promise.all([p.scenarios.listScenarios(), p.scenarios.listConnections()]);
+    const known = new Set(have.map((c) => c.id));
+    const need = new Map<string, { id: string; app: string; scenarios: string[] }>();
+    for (const sc of list) {
+      for (const mod of modulesOf(sc.blueprint.flow)) {
+        const pr = (mod.parameters ?? {}) as Record<string, unknown>;
+        const cid = pr.__IMTCONN__ ?? pr.__IMTKEY__ ?? pr.apiKeyAccount ?? pr.account;
+        if (cid === undefined || cid === null || cid === "" || known.has(String(cid))) continue;
+        const e = need.get(String(cid)) ?? { id: String(cid), app: mod.module.split(":")[0], scenarios: [] };
+        if (!e.scenarios.includes(sc.name)) e.scenarios.push(sc.name);
+        need.set(String(cid), e);
+      }
+    }
+    return json(200, [...need.values()]);
+  }
   if (what === "connections" && id && m === "PUT") {
     const b = (await req.json()) as { app: string; label: string; secret: Record<string, string>; config?: Record<string, string> };
     if (!b.app || !b.label || !b.secret || typeof b.secret !== "object") return json(400, { error: "app, label and secret are required" });
     await p.scenarios.putConnection({ id, app: b.app, label: b.label, config: b.config, secret: await encrypt(p.env.CONNECTIONS_KEY, JSON.stringify(b.secret)) });
     return json(200, { id, app: b.app, label: b.label });
   }
+
+  if (what === "oauth" && id === "google" && m === "POST") return startGoogle(p, req);
 
   if (what === "secrets" && !id && m === "GET") return json(200, await p.scenarios.secretNames());
   if (what === "secrets" && id && m === "PUT") {

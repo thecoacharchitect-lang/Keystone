@@ -53,7 +53,7 @@ export function fakeFetch(handlers: [string, Handler][] = []) {
 
 export const kv = () => {
   const m = new Map<string, string>();
-  return { m, binding: { put: async (k: string, v: string) => void m.set(k, v), get: async (k: string) => m.get(k) ?? null } as unknown as KVNamespace };
+  return { m, binding: { put: async (k: string, v: string) => void m.set(k, v), get: async (k: string) => m.get(k) ?? null, delete: async (k: string) => void m.delete(k) } as unknown as KVNamespace };
 };
 
 export function testEnv(over: Partial<Env> = {}): Env {

@@ -851,14 +851,34 @@ const APPS = {
   apify: '{"token": "..."}',
 };
 
+const GKIND = { google: "sheets", "google-sheets": "sheets", "google-drive": "sheets", "google-email": "gmail", "google-calendar": "calendar" };
+const GLABEL = { sheets: "Google Sheets and Drive", gmail: "Gmail", calendar: "Google Calendar" };
+const APPKEY = { "whatsapp-business-cloud": "whatsapp", http: "http-apikey", "anthropic-claude": "anthropic", "facebook-pages": "facebook", "instagram-business": "facebook", "facebook-insights": "facebook" };
+
+async function googleSignIn(id, label, kind) {
+  try { const r = await api("oauth/google", { method: "POST", body: JSON.stringify({ id, label, kind }) }); location.href = r.url; }
+  catch (err) { toast(err.message, "bad"); }
+}
+
 async function connections(q) {
-  const list = await api("connections");
+  if (q.get("google") === "ok") toast("Google connected" + (q.get("email") ? ": " + q.get("email") : ""), "good");
+  else if (q.get("google") === "error") toast(q.get("msg") || "Google sign-in failed", "bad");
+  const [list, needed] = await Promise.all([api("connections"), api("connections/needed").catch(() => [])]);
   await paint(pageHead("Sheet 04 · Accounts", "Connections", "Logins for the apps scenarios use. Stored encrypted and never shown again after saving. Imported scenarios refer to Make’s connection ids, so use the same id here.", "", list.length + " connections") +
     (list.length ? '<div class="conns">' + list.map((c, i) => '<div class="panel conn reveal" style="--i:' + i + '">' + badge(c.app) + '<div><b>' + esc(c.label) + '</b><div class="mono dim">' + esc(c.app) + " · " + esc(c.id) + "</div></div></div>").join("") + "</div>" : '<div class="panel empty">No connections yet.</div>') +
+    (needed.length ? '<h2>Still needed</h2><div class="conns">' + needed.map((n, i) => '<div class="panel conn reveal" style="--i:' + i + '">' + badge(n.app) + '<div><b>' + esc(n.app) + '</b><div class="mono dim">' + esc(n.id) + " · " + esc(n.scenarios.length + (n.scenarios.length === 1 ? " scenario" : " scenarios")) + '</div><div class="dim" style="font-size:12.5px">' + esc(n.scenarios.join(", ")) + '</div><div class="row" style="margin-top:8px">' + (GKIND[n.app] ? '<button class="primary" type="button" data-g="' + esc(n.id) + '" data-k="' + GKIND[n.app] + '">Sign in with Google</button>' : '<button class="ghost" type="button" data-fill="' + esc(n.id) + '" data-app="' + esc(APPKEY[n.app] || n.app) + '">Add credentials</button>') + "</div></div></div>").join("") + "</div>" : "") +
+    '<h2>Sign in with Google</h2><form class="panel form reveal" id="gf"><div class="row"><input id="gid" placeholder="Id (the Make connection id)" required value="' + esc(q.get("id") || "") + '"><select id="gkind" aria-label="What it is for">' + Object.keys(GLABEL).map((k) => '<option value="' + k + '">' + GLABEL[k] + "</option>").join("") + '</select><input id="glabel" placeholder="Label, e.g. TCA operations sheet" required><button class="primary">Sign in with Google</button></div></form>' +
     '<h2>Add or replace a connection</h2><form class="panel form reveal" id="f"><div class="row"><input id="cid" placeholder="Id (the Make connection id)" required value="' + esc(q.get("id") || "") + '"><select id="app" aria-label="App">' + Object.keys(APPS).map((a) => "<option>" + a + "</option>").join("") + '</select><input id="label" placeholder="Label, e.g. TCA bot" required></div>' +
     '<label class="field">Credentials (JSON)<textarea id="secret" required></textarea></label><label class="field">Settings (JSON). For http-apikey, e.g. {"header": "Authorization", "prefix": "Bearer"}<textarea id="config" style="min-height:54px">{}</textarea></label><div class="row end"><button class="primary">Save connection</button></div></form>');
   const hint = () => ($("#secret").placeholder = APPS[$("#app").value]);
   $("#app").onchange = hint; hint();
+  $$("[data-g]").forEach((b) => (b.onclick = () => googleSignIn(b.dataset.g, GLABEL[b.dataset.k], b.dataset.k)));
+  $$("[data-fill]").forEach((b) => (b.onclick = () => {
+    $("#cid").value = b.dataset.fill;
+    if (APPS[b.dataset.app]) { $("#app").value = b.dataset.app; hint(); }
+    $("#label").focus(); $("#f").scrollIntoView({ behavior: "smooth", block: "center" });
+  }));
+  $("#gf").onsubmit = (e) => { e.preventDefault(); googleSignIn($("#gid").value.trim(), $("#glabel").value.trim(), $("#gkind").value); };
   $("#f").onsubmit = async (e) => {
     e.preventDefault();
     try {
