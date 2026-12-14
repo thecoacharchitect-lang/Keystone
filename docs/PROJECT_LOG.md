@@ -2,6 +2,22 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-15 · All 10 Phase 1 routes tested on staging
+
+**Done**
+- Web 4 (corporate quote): shadow checks (free email, too few people, already quoted) match Make; price checked by hand. Real test: quote email to director+keystone@ and Telegram alert. Alert now goes straight to Telegram (version 2), like Web 3.
+- LG 1 (lead capture): both paths right in shadow. Real test of the trial-lead path: Leads row and TCA bot alert; row deleted after. The studio path (writes a sign-in code to the live TCA site) stays shadow-only.
+- PY 1 (payment link): 7 shadow cases on real clients (plan upgrades, brand special price, website, reels, manual item, unknown client) all right.
+- PY 2 (payment received): real Razorpay links read; unpaid links stop as they should. A draft run with a "paid" answer for TEST01 plans the right sheet updates, 3-month expiry and messages. No real payment test (needs a Razorpay test key).
+- Meeting Alarm 2: real test fired; Pushover answered "no active devices", so no alarm can ring until a phone is signed in to Pushover (same in Make).
+- Meeting Alarm 3: real daily summary arrived on Telegram.
+- Web 2 test calendar event deleted.
+
+**Open**
+- Meeting Alarm 1 needs ANTHROPIC_API_KEY on the staging Worker (Claude reads the message). The setup check does not flag a missing platform key: fix later.
+- PY 2 pings Make "CA 6 · Service sync" after a payment; CA 6 is outside Phase 1, so it stays in Make for now.
+- MSM · 2 Intake (Web 3 funnel) is off in Make and not in Keystone; waiting on Pankaj.
+
 ## 2026-12-14 · Web 3 compared; enquiry alerts go straight to Telegram
 
 **Done**
