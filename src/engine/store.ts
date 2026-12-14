@@ -28,6 +28,8 @@ export interface RunRow {
 export interface RecordStore {
   get<T = any>(ns: string, key: string): Promise<T | null>;
   put(ns: string, key: string, data: unknown): Promise<void>;
+  /** Writes many records in one request (bulk copies stay within the Worker's request limits). */
+  putMany?(ns: string, rows: { key: string; data: unknown }[]): Promise<void>;
   /** Shallow-merge into an existing record; no-op when the record is missing. */
   update(ns: string, key: string, patch: Record<string, unknown>): Promise<void>;
   delete(ns: string, key: string): Promise<void>;
@@ -116,6 +118,9 @@ export class MemoryStore implements Store {
     put: async (ns, key, d) => {
       if (!this.data.has(ns)) this.data.set(ns, new Map());
       this.data.get(ns)!.set(key, structuredClone(d));
+    },
+    putMany: async (ns, rows) => {
+      for (const r of rows) await this.records.put(ns, r.key, r.data);
     },
     update: async (ns, key, patch) => {
       const cur = this.data.get(ns)?.get(key);
@@ -210,6 +215,11 @@ export class SupabaseStore implements Store {
     get: async (ns, key) => (await this.req(`records?ns=eq.${ns}&key=eq.${encodeURIComponent(key)}&select=data`))[0]?.data ?? null,
     put: async (ns, key, data) => {
       await this.req("records?on_conflict=ns,key", { method: "POST", prefer: "resolution=merge-duplicates", body: JSON.stringify({ ns, key, data, updated_at: new Date().toISOString() }) });
+    },
+    putMany: async (ns, rows) => {
+      if (!rows.length) return;
+      const at = new Date().toISOString();
+      await this.req("records?on_conflict=ns,key", { method: "POST", prefer: "resolution=merge-duplicates", body: JSON.stringify(rows.map((r) => ({ ns, key: r.key, data: r.data, updated_at: at }))) });
     },
     update: async (ns, key, patch) => {
       const cur = await this.records.get(ns, key);

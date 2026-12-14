@@ -2,6 +2,40 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · Staging is live on free plans; the 10 Phase 1 scenarios are imported in shadow
+
+**Decisions (Pankaj)**
+- Keystone gets its own spaces: a Supabase organization "Keystone", a GitHub organization (to be created), and its own Cloudflare account later. For now the Cloudflare pieces sit in the existing account under `keystone-*` names, because the token could see only that account. Moving them later is just a redeploy.
+- Free plans wherever possible; nothing is bought without asking.
+- Staged switch-over from Make (2 to 3 weeks): shadow next to Make, compare, then go live one route at a time. Make stays on until each scenario is proven.
+
+**Done**
+- Supabase Free: project `keystone-staging` (Mumbai) with both migrations; 10 tables, row-level security on. The every-minute cron keeps it from pausing.
+- Cloudflare Workers Free:
+  - Worker `keystone-staging`;
+  - KV storage;
+  - queues `keystone-runs-staging` and its dead-letter queue (Free keeps messages for 1 day);
+  - SQLite Durable Object for alarms (the only kind on Free);
+  - 2 of the 5 free cron triggers.
+- Secrets are set as Wrangler secrets only, never printed: Supabase URL and key, admin token, connections key, webhook secrets, and the Make API token (Pankaj entered it himself).
+- Fixed three bugs that only show on the real platform:
+  - an unbound `fetch` threw "Illegal invocation" on Workers;
+  - errors were not written to the Worker log;
+  - Make's API allows at most 100 data-store records per page. Records are now also written in bulk, to stay within the Free plan's limit of 50 requests per run.
+- Imported the 10 Phase 1 scenarios from Make, all in **shadow**, with their data stores (Website Bookings 3, Website Enquiries 26).
+
+**Next**
+- Six connections to add on the dashboard's Connect page:
+  - Google Sheets (thecoacharchitect@);
+  - Telegram @TCA_premium_bot;
+  - Cloudflare Sites KV key;
+  - Gmail (director@);
+  - Google Calendar (director@);
+  - WhatsApp Business.
+- The Google ones need a "Sign in with Google" button (OAuth). This is next to build.
+- GitHub organization and private repo, then push.
+- Shadow comparison against Make, then the cutover routes, each with Pankaj's yes.
+
 ## 2026-12-14 · Step editor: scenarios can be built and changed in the dashboard (local only)
 
 **Why:** Pankaj asked whether a new scenario can be created on the platform. Before this it could only be imported from Make, drafted by Claude, or written as JSON. He approved building the editor.

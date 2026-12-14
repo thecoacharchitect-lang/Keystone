@@ -221,6 +221,10 @@ describe("admin API", () => {
     expect(res.scenario).toMatchObject({ id: "py-9-test", hook: "py-9-test", relaySecret: "relay_py_9_test", makeScenarioId: 8000, version: 1 });
     const stored = JSON.stringify(res.scenario.blueprint);
     expect(stored).not.toContain("AAbcdef");
+    // Make's API allows at most 100 data store records per page
+    const dsCalls = t.calls.filter((c) => /\/data-stores\/\d+\/data/.test(c.url));
+    expect(dsCalls.length).toBeGreaterThan(0);
+    for (const c of dsCalls) expect(new URL(c.url).searchParams.get("pg[limit]")).toBe("100");
     expect(stored).toContain("{{secret.telegram_bot_123456789}}");
     expect(res.scenario.blueprint.flow[1]).toEqual({ id: 2, module: "platform:GetSecret", parameters: {}, mapper: { value: "{{secret.razorpay_key_id}}" } });
     expect(res.report.secrets.sort()).toEqual(["relay_py_9_test", "telegram_bot_123456789"]);

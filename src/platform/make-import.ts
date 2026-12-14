@@ -17,6 +17,9 @@ async function make<T = any>(p: Platform, path: string): Promise<T> {
   return JSON.parse(text) as T;
 }
 
+/** Make's API returns at most 100 data store records per page. */
+const PAGE = 100;
+
 export interface MakeImportResult {
   scenario: Scenario;
   report: ImportReport;
@@ -47,8 +50,12 @@ export async function importFromMake(p: Platform, makeId: number, opts: { copyDa
 
   // Credentials Make kept in a data store go to the secrets store; nothing else is copied from them.
   for (const s of r.report.secretsFromDataStores) {
-    const rec = await make<{ records: { key: string; data: any }[] }>(p, `/data-stores/${s.dataStore}/data?pg[limit]=1000`);
-    const hit = rec.records.find((x) => x.key === s.key);
+    let hit: { key: string; data: any } | undefined;
+    for (let offset = 0; !hit; offset += PAGE) {
+      const rec = await make<{ records: { key: string; data: any }[] }>(p, `/data-stores/${s.dataStore}/data?pg[limit]=${PAGE}&pg[offset]=${offset}`);
+      hit = rec.records.find((x) => x.key === s.key);
+      if (rec.records.length < PAGE) break;
+    }
     if (hit) await p.scenarios.putSecret(s.secret, await encrypt(p.env.CONNECTIONS_KEY, String(hit.data?.value ?? Object.values(hit.data ?? {})[0] ?? "")));
   }
 
@@ -60,11 +67,13 @@ export async function importFromMake(p: Platform, makeId: number, opts: { copyDa
     await p.scenarios.putDataStore({ id: ds, name: dataStore.name });
     if (!opts.copyData) continue;
     let n = 0;
-    for (let offset = 0; ; offset += 1000) {
-      const page = await make<{ records: { key: string; data: unknown }[] }>(p, `/data-stores/${ds}/data?pg[limit]=1000&pg[offset]=${offset}`);
-      for (const x of page.records) await p.store.records.put(`ds:${ds}`, x.key, x.data);
-      n += page.records.length;
-      if (page.records.length < 1000) break;
+    for (let offset = 0; ; offset += PAGE) {
+      const page = await make<{ records: { key: string; data: unknown }[] }>(p, `/data-stores/${ds}/data?pg[limit]=${PAGE}&pg[offset]=${offset}`);
+      const rows = page.records.map((x) => ({ key: x.key, data: x.data }));
+      if (p.store.records.putMany) await p.store.records.putMany(`ds:${ds}`, rows);
+      else for (const x of rows) await p.store.records.put(`ds:${ds}`, x.key, x.data);
+      n += rows.length;
+      if (page.records.length < PAGE) break;
     }
     copied.push({ id: ds, name: dataStore.name, records: n });
   }
