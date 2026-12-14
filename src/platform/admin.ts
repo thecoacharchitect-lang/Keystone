@@ -5,6 +5,7 @@
  *   PUT    /admin/scenarios/<id>                  save (new version)
  *   DELETE /admin/scenarios/<id>                  archive
  *   POST   /admin/scenarios/<id>/run?mode=shadow  run now with the JSON body as the trigger bundle
+ *   POST   /admin/scenarios/<id>/run?draft=1      run an unsaved draft {payload, blueprint} in shadow
  *   POST   /admin/import/make/<makeId>?data=1     import from Make (data=1 also copies data store records)
  *   GET    /admin/connections                     list (no credentials)
  *   PUT    /admin/connections/<id>                {app, label, secret:{...}, config:{...}}
@@ -18,7 +19,7 @@ import type { Platform } from "../engine/intake";
 import { store as storeEvent } from "../engine/intake";
 import { resolveMode, runAutomation } from "../engine/runner";
 import type { Mode } from "../engine/types";
-import { CATALOG } from "./catalog";
+import { CATALOG, fieldsOf } from "./catalog";
 import { encrypt } from "./crypto";
 import { draftScenario } from "./draft";
 import { services } from "./host";
@@ -124,13 +125,22 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
   if (what === "scenarios" && id && action === "run" && m === "POST") {
     const s = await p.scenarios.getScenario(id);
     if (!s) return json(404, { error: "not found" });
-    const mode = (url.searchParams.get("mode") as Mode | null) ?? "shadow";
+    const draft = url.searchParams.get("draft") === "1";
+    const mode = draft ? "shadow" : ((url.searchParams.get("mode") as Mode | null) ?? "shadow");
     if (!MODES.includes(mode) || mode === "off") return json(400, { error: "mode must be shadow or live" });
-    const text = await req.text();
+    let text = await req.text();
+    let target = s;
+    if (draft) {
+      // An unsaved draft from the editor: { payload, blueprint }. Always shadow; nothing is saved.
+      const body = text ? JSON.parse(text) : {};
+      if (!Array.isArray(body.blueprint?.flow)) return json(400, { error: "blueprint.flow is required" });
+      target = { ...s, blueprint: body.blueprint, schedule: body.schedule ?? s.schedule };
+      text = JSON.stringify(body.payload ?? {});
+    }
     const payload = text ? JSON.parse(text) : {};
     const ev = await storeEvent(p, "manual", s.id, payload, text, `manual:${crypto.randomUUID()}`);
     const event = (await p.store.getEvent(ev.id))!;
-    const res = await runAutomation(scenarioAutomation(s, services(p)), event, p.deps, mode);
+    const res = await runAutomation(scenarioAutomation(target, services(p)), event, p.deps, mode);
     return json(200, { runId: res.runId, status: res.status, error: res.error?.message, response: res.response, steps: res.steps });
   }
 
@@ -157,7 +167,11 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
     return json(200, { name: id });
   }
 
-  if (what === "catalog" && m === "GET") return json(200, CATALOG);
+  if (what === "catalog" && m === "GET") {
+    const out: Record<string, unknown> = {};
+    for (const [k, d] of Object.entries(CATALOG)) out[k] = { ...d, fields: fieldsOf(d), trigger: TRIGGERS.has(k), available: !!MODULES[k] || TRIGGERS.has(k) };
+    return json(200, out);
+  }
 
   if (what === "draft" && m === "POST") {
     const { description } = (await req.json()) as { description?: string };

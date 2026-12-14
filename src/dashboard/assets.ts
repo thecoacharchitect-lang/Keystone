@@ -7,6 +7,8 @@
  * app, and light pulses run along live (green) and shadow (violet) tracks. Night = blueprint,
  * day = whiteprint.
  */
+import { EDITOR_CORE } from "./editor-core";
+import { EDITOR_CSS, EDITOR_DIALOGS, EDITOR_JS } from "./editor-ui";
 const MARK = `<svg class="mark" viewBox="0 0 32 32" aria-hidden="true"><path class="a" d="M4 29V16a12 12 0 0 1 24 0v13h-6V16a6 6 0 0 0-12 0v13z"/><path class="k" d="M11.6 1.4h8.8l-1.9 9.6h-5z"/></svg>`;
 const FAVICON =
   "data:image/svg+xml," +
@@ -72,6 +74,7 @@ export const HTML = `<!DOCTYPE html>
 <div id="toasts" aria-live="polite"></div>
 <dialog id="dlg"><p class="kicker">Confirm</p><h3 id="dlgT"></h3><p id="dlgB"></p><div class="row end"><button type="button" class="ghost" id="dlgN">Cancel</button><button type="button" class="primary go" id="dlgY"></button></div></dialog>
 <dialog id="pal"><div class="pal-in">${ICONS.search}<input id="palQ" placeholder="Jump to a scenario or page" autocomplete="off"><kbd>Esc</kbd></div><ul id="palL"></ul></dialog>
+${EDITOR_DIALOGS}
 <script src="/app/app.js"></script>
 </body>
 </html>`;
@@ -424,6 +427,7 @@ dialog p { margin:0 0 22px; color:var(--muted); }
   *, *::before, *::after { animation-duration:.001ms !important; animation-iteration-count:1 !important; animation-delay:0s !important; transition-duration:.001ms !important; }
   .scan, .pulse { display:none; }
 }
+${EDITOR_CSS}
 `;
 
 export const JS = String.raw`
@@ -651,7 +655,7 @@ async function scenarios() {
   await paint(
     pageHead("Sheet 01 · Workspace", "Scenarios", "New and imported scenarios start switched off or in shadow. Switch one live only after a test run.", tb, list.length + " scenarios · " + steps + " steps") +
     '<section class="draft reveal" style="--i:1"><div class="draft-h"><b>DRAFT ›</b><span class="muted small">Describe a new automation. Claude drafts it, switched off.</span></div>' +
-    '<textarea id="desc" rows="2" aria-label="Describe a new automation"></textarea><div class="row between"><span id="draftMsg" class="muted small"></span><button class="primary" id="draft">Draft with Claude <span class="arrow">→</span></button></div></section>' +
+    '<textarea id="desc" rows="2" aria-label="Describe a new automation"></textarea><div class="row between"><span id="draftMsg" class="muted small"></span><div class="row"><button class="secondary" id="blank" type="button">Start blank</button><button class="primary" id="draft">Draft with Claude <span class="arrow">→</span></button></div></div></section>' +
     '<section class="importl reveal" style="--i:2"><b>IMPORT FROM MAKE ›</b><input id="makeId" placeholder="Make scenario id" inputmode="numeric" aria-label="Make scenario id"><label class="check"><input type="checkbox" id="copyData"> copy data store records</label><button id="imp" class="secondary">Import</button><span class="muted small">Make keeps running until this one is live.</span><div id="impMsg"></div></section>' +
     '<div class="toolbar reveal" style="--i:3"><div class="chips" id="chips">' + ["all", "live", "shadow", "off"].map((f) => '<button class="chip' + (f === "all" ? " on" : "") + '" data-f="' + f + '">' + f + "</button>").join("") + "</div>" +
     '<label class="search">' + ICON.search + '<input id="q" placeholder="Filter scenarios" aria-label="Filter scenarios"></label></div>' +
@@ -670,6 +674,7 @@ async function scenarios() {
   };
   $("#chips").onclick = (e) => { const b = e.target.closest(".chip"); if (!b) return; $$(".chip").forEach((x) => x.classList.toggle("on", x === b)); applyFilter(); };
   $("#q").oninput = applyFilter;
+  $("#blank").onclick = newBlank;
   $("#draft").onclick = async () => {
     const desc = $("#desc").value.trim();
     if (desc.length < 10) { toast("Describe it in a sentence or two first.", "bad"); $("#desc").focus(); return; }
@@ -750,8 +755,12 @@ function lightUp(steps) {
   });
 }
 
-async function scenario(id) {
+${EDITOR_CORE}
+${EDITOR_JS}
+
+async function scenario(id, q) {
   const [d, runList] = await Promise.all([api("scenarios/" + encodeURIComponent(id)), api("runs?automation=" + encodeURIComponent("scn:" + id) + "&limit=20")]);
+  if (q && q.get("edit") === "1") return openEditor(d, runList);
   const s = d.scenario, setup = d.setup;
   const notes = JSON.parse(sessionStorage.getItem("draftNotes") || "null"); sessionStorage.removeItem("draftNotes");
   const report = JSON.parse(sessionStorage.getItem("importReport") || "null"); sessionStorage.removeItem("importReport");
@@ -772,7 +781,7 @@ async function scenario(id) {
     pageHead("Sheet 02 · " + (s.makeScenarioId ? "Imported from Make · " + esc(s.makeScenarioId) : "Keystone scenario"), s.name, sub, '<div class="mode-big">' + seg("scn:" + s.id, d.mode, s.name) + "</div>",
       (s.hook ? "Webhook /hook/" + esc(s.hook) : schedText(s.schedule)) + (s.nextRunAt ? " · next " + when(s.nextRunAt) : "") + " · " + total + " steps · v" + s.version, true) +
     notice("Claude’s notes on this draft", notes) + notice("From the import", report && report.warnings) + ready +
-    '<div class="split"><section><h2>Pipeline</h2><div class="panel">' + (s.relaySecret ? '<p class="muted small" style="margin-top:0">Until it is live, calls are passed on to Make.</p>' : "") + flowHtml(s.blueprint.flow, total > 40) + "</div></section>" +
+    '<div class="split"><section><div class="h2row"><h2>Pipeline</h2><a class="secondary" href="#/s/' + esc(s.id) + '?edit=1">' + ICON.steps + 'Edit steps</a></div><div class="panel" style="margin-top:12px">' + (s.relaySecret ? '<p class="muted small" style="margin-top:0">Until it is live, calls are passed on to Make.</p>' : "") + flowHtml(s.blueprint.flow, total > 40) + "</div></section>" +
     '<aside><h2>Test run</h2><div class="panel sticky"><p class="muted small" style="margin-top:0">The trigger data as JSON, as the webhook or bot would send it. Shadow runs read for real but only plan messages and changes.</p>' +
     '<textarea id="payload" spellcheck="false" aria-label="Trigger data">{}</textarea><div class="row" style="margin-top:10px"><select id="runMode" aria-label="Run mode"><option value="shadow">Shadow (safe)</option><option value="live">Live</option></select><button class="primary" id="run">Run now <span class="arrow">→</span></button></div><div id="runOut"></div></div>' +
     '<h2>Versions</h2><div class="panel"><ol class="versions">' + d.versions.map((v) => '<li><span class="vtag">v' + v.version + '</span><span class="muted small">' + when(v.createdAt) + (v.note ? " · " + esc(v.note) : "") + "</span></li>").join("") + "</ol></div>" +
@@ -837,6 +846,9 @@ const APPS = {
   make: '{"token": "Make API token"}',
   "http-apikey": '{"key": "..."}',
   zoom: '{"account_id": "...", "client_id": "...", "client_secret": "..."}',
+  facebook: '{"access_token": "long-lived or system-user token"}',
+  linkedin: '{"access_token": "..."}',
+  apify: '{"token": "..."}',
 };
 
 async function connections(q) {
@@ -912,6 +924,7 @@ function moveInd() {
 
 async function route() {
   if (!token()) return login();
+  if (!(await edGuard())) return;
   document.body.classList.remove("out");
   const [path, qs] = (location.hash.slice(1) || "/").split("?");
   const q = new URLSearchParams(qs || "");
@@ -923,7 +936,7 @@ async function route() {
     if (!Object.keys(catalog).length) catalog = await api("catalog");
     const parts = path.split("/").filter(Boolean);
     if (!parts.length) await scenarios();
-    else if (parts[0] === "s") await scenario(decodeURIComponent(parts[1]));
+    else if (parts[0] === "s") await scenario(decodeURIComponent(parts[1]), q);
     else if (parts[0] === "runs") await runs(q);
     else if (parts[0] === "r") await runDetail(parts[1]);
     else if (parts[0] === "connections") await connections(q);

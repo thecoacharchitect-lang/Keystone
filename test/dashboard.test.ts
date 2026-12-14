@@ -26,4 +26,15 @@ describe("dashboard", () => {
     expect(csp).not.toContain("unsafe-eval");
     expect(csp.split(";").find((d) => d.trim().startsWith("script-src"))).not.toContain("unsafe-inline");
   });
+  it("ships the step editor: dialogs, functions and a draft run that never saves", async () => {
+    const html = await serveDashboard(["app"])!.text();
+    for (const id of ["mpick", "refs", "dlgIn"]) expect(html).toContain('id="' + id + '"');
+    const js = await serveDashboard(["app", "app.js"])!.text();
+    expect(() => new Function(js)).not.toThrow();
+    for (const fn of ["openEditor", "edProblems", "edSave", "edTest", "edGuard", "newBlank", "pickModule", "openRefs"]) expect(js).toContain("function " + fn + "(");
+    expect(js).toContain("?draft=1");
+    expect(js).not.toMatch(/\beval\(/);
+    const css = await serveDashboard(["app", "app.css"])!.text();
+    expect(css).toContain(".ed-side");
+  });
 });

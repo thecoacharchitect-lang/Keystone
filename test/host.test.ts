@@ -177,6 +177,26 @@ describe("admin API", () => {
     expect(after[0].mode).toBe("off");
   });
 
+  it("test-runs an unsaved draft in shadow without saving it, and lists the catalog with fields", async () => {
+    const t = testPlatform();
+    const bp = { flow: [{ id: 1, module: "gateway:CustomWebHook" }, tg(2, "v1 {{1.name}}")] };
+    await handleAdmin(t.p, admin("PUT", "scenarios/draft", { name: "Draft", blueprint: bp, hook: "draft" }), ["scenarios", "draft"]);
+    await handleAdmin(t.p, admin("PUT", "connections/77", { app: "telegram", label: "bot", secret: { token: "BOT77" } }), ["connections", "77"]);
+    const draft = { flow: [{ id: 1, module: "gateway:CustomWebHook" }, tg(2, "draft {{1.name}}")] };
+    const run = (await (await handleAdmin(t.p, admin("POST", "scenarios/draft/run?draft=1", { payload: { name: "Asha" }, blueprint: draft }), ["scenarios", "draft", "run"])).json()) as any;
+    expect(run.status).toBe("ok");
+    expect(run.steps.find((s: any) => s.status === "planned").detail.text).toBe("draft Asha");
+    expect(t.calls.filter((c) => c.url.includes("telegram"))).toHaveLength(0);
+    const one = (await (await handleAdmin(t.p, admin("GET", "scenarios/draft"), ["scenarios", "draft"])).json()) as any;
+    expect(one.versions).toHaveLength(1);
+    expect(one.scenario.blueprint.flow[1].mapper.text).toBe("v1 {{1.name}}");
+
+    const cat = (await (await handleAdmin(t.p, admin("GET", "catalog"), ["catalog"])).json()) as any;
+    const send = cat["telegram:SendReplyMessage"];
+    expect(send.available).toBe(true);
+    expect(send.fields.map((f: any) => f.name)).toContain("chatId");
+  });
+
   it("imports from Make: secrets out of the blueprint, credentials out of data stores, relay to the Make hook", async () => {
     const TOKEN = "123456789:AAbcdefghijklmnopqrstuvwxyz0123456789";
     const blueprint = {

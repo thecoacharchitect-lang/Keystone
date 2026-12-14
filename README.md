@@ -55,6 +55,19 @@ Scenarios are saved data, not code: Make's blueprint shape (modules, routes, fil
 
 **Dashboard:** open `https://<worker>/app` and sign in with the admin token (kept in the browser tab only). It lists scenarios with their mode, schedule or webhook, and next run; switches modes (going live asks first); imports from Make; drafts a new scenario from a plain description with Claude (saved switched off, with a setup check); test-runs any scenario in shadow with a sample trigger; shows versions, the blueprint, run history with every step, and replays; and manages connections and secrets. The page sends no data anywhere but this Worker (strict CSP).
 
+**Step editor:** "Edit steps" on a scenario, or "Start blank" on the scenarios page (saved switched off), opens the editor. It works on a draft until you save:
+- add, remove, move and duplicate steps, including inside routes and "if it fails" paths;
+- pick modules from the catalog, with search;
+- fill fields and insert earlier steps' outputs, secrets and functions with the data picker;
+- set the connection;
+- edit route conditions (AND/OR groups);
+- change the name, webhook address and schedule;
+- undo and redo.
+
+Problems are checked as you go: a missing connection, a step that is not built yet, a reference to a step that runs later, a condition with no operator. A live scenario cannot be saved with errors.
+
+"Test this draft" runs the unsaved draft in shadow (`POST /admin/scenarios/<id>/run?draft=1` with `{payload, blueprint}`, never saved). It shows each step's result and feeds the data picker. Saving makes a new version and leaves the mode as it is. `GET /admin/catalog` lists each module's fields.
+
 Drafting uses Claude Opus 5.5 by default (`DRAFT_MODEL` to change it) with server-side fallback turned on: if Claude declines a request, the API retries it on a fallback model instead of failing.
 
 - `POST /hook/<path>`: a scenario's webhook. Until the scenario is live it relays to its Make webhook.
@@ -71,7 +84,7 @@ Drafting uses Claude Opus 5.5 by default (`DRAFT_MODEL` to change it) with serve
 
 ```
 npm install
-npm test             # 50 tests, no network
+npm test             # 133 tests, no network
 npm run typecheck
 npm run build:check  # bundles the Worker (dry run, deploys nothing)
 ```

@@ -2,6 +2,27 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-14 · Step editor: scenarios can be built and changed in the dashboard (local only)
+
+**Why:** Pankaj asked whether a new scenario can be created on the platform. Before this it could only be imported from Make, drafted by Claude, or written as JSON. He approved building the editor.
+
+**Done**
+- **Step editor** (`src/dashboard/editor-core.ts` for the logic, `src/dashboard/editor-ui.ts` for the screen). Same Living Blueprint look; no other screen changed.
+  - Add, remove, move and duplicate steps, including inside router routes and "if it fails" paths. The trigger stays first.
+  - Module picker over the catalog (search must match every word). 26 modules used by the imported scenarios were missing from the catalog and are now in it.
+  - Field editor that keeps value types. A data picker inserts earlier steps' outputs (from the last test run), `{{secret.*}}` and functions at the cursor.
+  - Connection picker; route condition editor (AND/OR); name, webhook and schedule settings.
+  - Undo and redo; unsaved-changes guard; Ctrl+S to save.
+- **Problem checks while editing:** a missing connection, a module not built yet, a trigger not first, a reference to a step that runs later, a condition with no operator. A live scenario cannot be saved with errors, and saving a live scenario asks first. Run over all 98 imported Make scenarios (1,814 steps): no false errors. One false "runs later" error in MSM 12, caused by numbers inside quoted text, was fixed and is covered by a test.
+- **Draft test runs:** `POST /admin/scenarios/<id>/run?draft=1` runs the unsaved draft, always in shadow, and saves nothing.
+- **Start blank:** creates an empty scenario, switched off, and opens it in the editor.
+- **Checks:** 133 tests, type check and build check pass. A browser tour builds a scenario from blank (webhook, Telegram step, condition, router), test-runs it, uses the data picker, undoes, and saves v2 with no page errors. All 10 Phase 1 scenarios open in the editor with no problems. Phone width (390px) fits.
+
+**Not done yet (next)**
+- "Sign in with Google/Meta/LinkedIn" buttons for connections. They are still added by pasting tokens.
+- Staging deploy (waiting on access and approval).
+- SaaS features: accounts, workspaces, billing, per-customer limits.
+
 ## 2026-12-14 · All 98 Make scenarios import with no missing modules (local only)
 
 **Done**
