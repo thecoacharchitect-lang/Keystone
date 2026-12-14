@@ -2,7 +2,7 @@
 import { toNum, toText } from "../expr";
 import { check } from "../filters";
 import { ModuleError, type Connection, type ModuleIO, type ModuleImpl } from "../types";
-import { apiCallModule, request, toBytes } from "./net";
+import { apiCallModule, isWrite, request, toBytes } from "./net";
 
 const tokens = new Map<string, { token: string; exp: number }>();
 export const _clearTokens = () => tokens.clear();
@@ -200,5 +200,8 @@ const gmail: Record<string, ModuleImpl> = {
 const calendar: Record<string, ModuleImpl> = {
   "google-calendar:makeApiCall": apiCallModule(() => "https://www.googleapis.com/calendar", bearer),
 };
+
+// The free/busy query is a POST but only reads, so shadow runs it for real (website availability).
+calendar["google-calendar:makeApiCall"].effect = (io) => isWrite(io.input.method) && !/\/freeBusy\/?(\?|$)/i.test(toText(io.input.url));
 
 export const GOOGLE: Record<string, ModuleImpl> = { ...sheets, ...gmail, ...calendar };

@@ -124,3 +124,13 @@ describe("LinkedIn and Apify", () => {
     expect(calls[0].body).toEqual({ a: 1 });
   });
 });
+
+import { GOOGLE } from "../src/platform/modules/google";
+describe("Google Calendar API call in shadow", () => {
+  it("treats the free/busy query as a read, other POSTs as changes", () => {
+    const eff = GOOGLE["google-calendar:makeApiCall"].effect as (io: any) => boolean;
+    expect(eff({ input: { method: "POST", url: "/v3/freeBusy" } })).toBe(false);
+    expect(eff({ input: { method: "POST", url: "/v3/calendars/primary/events" } })).toBe(true);
+    expect(eff({ input: { method: "GET", url: "/v3/calendars/primary/events" } })).toBe(false);
+  });
+});
