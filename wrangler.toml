@@ -6,19 +6,19 @@ compatibility_date = "2026-12-01"
 compatibility_flags = ["nodejs_compat"]
 
 [env.staging]
-name = "tca-engine-staging"
+name = "keystone-staging"
 vars = { ENVIRONMENT = "staging", DEFAULT_MODE = "shadow", CLAUDE_MODEL = "claude-haiku-5-5" }
 triggers = { crons = ["30 4 * * *", "* * * * *"] }   # 10:00 IST daily summary; every minute: scheduled scenarios
-kv_namespaces = [{ binding = "STUDIO_KV", id = "REPLACE_WITH_STAGING_KV_ID" }]
+kv_namespaces = [{ binding = "STUDIO_KV", id = "5ac401253dcd41b39156e226f8a59a12" }]
 durable_objects = { bindings = [{ name = "ALARMS", class_name = "AlarmTimer" }] }
 [[env.staging.queues.producers]]
 binding = "RUNS"
-queue = "tca-runs-staging"
+queue = "keystone-runs-staging"
 [[env.staging.queues.consumers]]
-queue = "tca-runs-staging"
+queue = "keystone-runs-staging"
 max_batch_size = 5
 max_retries = 3
-dead_letter_queue = "tca-runs-dlq-staging"
+dead_letter_queue = "keystone-runs-dlq-staging"
 
 [env.production]
 name = "tca-engine"
@@ -38,4 +38,4 @@ dead_letter_queue = "tca-runs-dlq"
 
 [[migrations]]
 tag = "v1"
-new_classes = ["AlarmTimer"]
+new_sqlite_classes = ["AlarmTimer"]  # SQLite-backed: works on the Workers Free plan

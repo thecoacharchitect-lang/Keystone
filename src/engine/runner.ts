@@ -111,7 +111,7 @@ export async function runAutomation(a: Automation, event: EngineEvent, deps: Run
     mode,
     event,
     now,
-    fetch: deps.fetch ?? fetch,
+    fetch: deps.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a)), // keep fetch bound on Workers
     step: (name, fn) => exec("step", name, undefined, fn),
     effect: (name, detail, fn, shadowResult) => exec("effect", name, detail, fn, shadowResult),
     records: scopedRecords(deps.store.records, mode, (name, fn) => exec("step", name, undefined, fn)),

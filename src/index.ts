@@ -20,6 +20,7 @@ export default {
       if (parts[0] === "health") return new Response(JSON.stringify({ ok: true, env: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json" } });
       return new Response("not found", { status: 404 });
     } catch (e) {
+      console.error("Intake error", "/" + parts.join("/"), e instanceof Error ? e.stack ?? e.message : String(e));
       ctx.waitUntil(alert(p, `Intake error on /${parts.join("/")}: ${String(e)}`));
       return new Response(JSON.stringify({ ok: false, reason: "error" }), { status: 500, headers: { "Content-Type": "application/json", "Access-Control-Allow-Origin": "*" } });
     }

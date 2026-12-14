@@ -121,7 +121,7 @@ const toScenario = (r: Row): Scenario => ({
 });
 
 export class SupabasePlatformStore implements PlatformStore {
-  constructor(private url: string, private key: string, private f: typeof fetch = fetch) {}
+  constructor(private url: string, private key: string, private f: typeof fetch = (...a) => fetch(...a)) {} // unbound fetch throws "Illegal invocation" on Workers
 
   private async req(path: string, init: RequestInit & { prefer?: string } = {}) {
     const headers: Record<string, string> = { apikey: this.key, Authorization: `Bearer ${this.key}`, "Content-Type": "application/json" };

@@ -131,7 +131,7 @@ export class MemoryStore implements Store {
 
 /** Supabase (Postgres) through its REST API, with the service role key. Tables: supabase/migrations. */
 export class SupabaseStore implements Store {
-  constructor(private url: string, private key: string, private f: typeof fetch = fetch) {}
+  constructor(private url: string, private key: string, private f: typeof fetch = (...a) => fetch(...a)) {} // unbound fetch throws "Illegal invocation" on Workers
 
   private async req(path: string, init: RequestInit & { prefer?: string } = {}) {
     const headers: Record<string, string> = {
