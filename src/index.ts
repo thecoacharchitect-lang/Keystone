@@ -17,7 +17,7 @@ export default {
       if (parts[0] === "in" && parts[1] === "telegram" && parts[2] && req.method === "POST") return await handleTelegram(p, req, parts[2]);
       if (parts[0] === "in" && parts[1] === "razorpay" && req.method === "POST") return await handleRazorpay(p, req);
       if (parts[0] === "app" && req.method === "GET") return serveDashboard(parts) ?? new Response("not found", { status: 404 });
-      if (parts[0] === "hook" && parts[1]) return await handleHook(p, req, parts[1]);
+      if (parts[0] === "hook" && parts[1] && parts.length <= 3) return await handleHook(p, req, parts.slice(1).join("/"));
       if (parts[0] === "oauth" && parts[1] === "google" && parts[2] === "callback" && req.method === "GET") return await googleCallback(p, req);
       if (parts[0] === "admin") return await handleAdmin(p, req, parts.slice(1));
       if (req.method === "GET" && parts.length <= 1) { const pg = publicPage(parts[0] ?? ""); if (pg) return pg; }

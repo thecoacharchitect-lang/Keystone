@@ -52,6 +52,11 @@ export interface Env {
   /** Model that drafts scenarios from a description (default claude-opus-5-5). */
   DRAFT_MODEL?: string;
 
+  // The Coach Architect platform (separate Worker). Both directions are signed with this secret.
+  KEYSTONE_SHARED_SECRET?: string;
+  /** Base address of the platform, e.g. https://tca-platform-staging.<sub>.workers.dev */
+  PLATFORM_URL?: string;
+
   // Make, while the migration runs. Each is optional: unset = that call is skipped.
   MAKE_API_TOKEN?: string; // to start MSM 2 (Make scenario) from Web 3
   MAKE_NOTIFY_HOOK_URL?: string; // the relay Web 3 and Web 4 use to alert Pankaj today

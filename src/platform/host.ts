@@ -3,6 +3,7 @@
  * and the services (connections, secrets) modules use.
  */
 import { CORS, jsonResponse, parsePayload, relay, runInline, store, type Platform } from "../engine/intake";
+import { isPlatformHook, verifySigned } from "./keystone-link";
 import { resolveMode, runAutomation } from "../engine/runner";
 import type { Automation, Mode } from "../engine/types";
 import { byId } from "../registry";
@@ -100,6 +101,8 @@ export async function handleHook(p: Platform, req: Request, hook: string): Promi
   const raw = req.method === "GET" ? "" : await req.text();
   const contentType = req.headers.get("Content-Type") ?? "";
 
+  if (isPlatformHook(hook)) return platformHook(p, req, s, a, raw, contentType, url);
+
   let payload: unknown = parsePayload(raw, contentType, url.searchParams);
   let idem = `hook:${crypto.randomUUID()}`;
   if (trigger.startsWith("telegram:")) {
@@ -122,6 +125,24 @@ export async function handleHook(p: Platform, req: Request, hook: string): Promi
     return new Response(trigger.startsWith("telegram:") ? "ok" : "Accepted", { status: 200, headers: CORS });
   }
   return runInline(p, a, ev.id);
+}
+
+/**
+ * A call from The Coach Architect platform ("<pack>/<flow>" paths). It must be signed, it is never
+ * relayed to Make, a repeated Idempotency-Key counts as done, and the answer is 2xx only once the
+ * run is accepted (queued); otherwise the platform retries and shows the failure.
+ */
+async function platformHook(p: Platform, req: Request, s: Scenario, a: Automation, raw: string, contentType: string, url: URL): Promise<Response> {
+  if (req.method !== "POST") return jsonResponse(405, { ok: false, reason: "POST only" });
+  const v = await verifySigned(p.env.KEYSTONE_SHARED_SECRET, req.headers, raw);
+  if (!v.ok) return jsonResponse(v.reason === "not configured" ? 503 : 401, { ok: false, reason: v.reason });
+  const mode = await resolveMode(p.deps, a);
+  if (mode === "off") return jsonResponse(503, { ok: false, reason: "flow is switched off" });
+  const key = req.headers.get("Idempotency-Key")?.trim().slice(0, 200);
+  const ev = await store(p, "hook", s.id, parsePayload(raw, contentType, url.searchParams), raw, key ? `platform:${s.hook}:${key}` : `platform:${crypto.randomUUID()}`);
+  if (ev.duplicate) return jsonResponse(200, { ok: true, duplicate: true, mode });
+  await p.enqueue({ eventId: ev.id, automationId: a.id });
+  return jsonResponse(202, { ok: true, accepted: true, mode });
 }
 
 /** Every minute: start the scheduled scenarios that are due and set their next run. */

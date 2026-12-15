@@ -768,6 +768,7 @@ async function scenario(id, q) {
     ...setup.unsupportedModules.map((m) => "Module not available yet: " + esc(m)),
     ...setup.missingConnections.map((c) => 'Connection <a href="#/connections?id=' + esc(c) + '">' + esc(c) + "</a> is not set up"),
     ...setup.missingSecrets.map((n) => 'Secret <a href="#/secrets?name=' + esc(n) + '">' + esc(n) + "</a> is not set"),
+    ...(setup.missingWorkerSecrets || []).map((n) => "Worker secret <b>" + esc(n) + "</b> is not set (Cloudflare → keystone Worker → Settings → Variables and Secrets)"),
   ];
   const ready = setup.ready
     ? '<section class="panel ready ok reveal">' + ICON.check + "<b>Ready.</b><span class=\"muted\">Everything it needs is set up.</span></section>"

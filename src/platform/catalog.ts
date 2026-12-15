@@ -18,6 +18,12 @@ export const CATALOG: Record<string, ModuleDoc> = {
   "gateway:CustomWebHook": { title: "Trigger: webhook", input: "(none; first module)", output: "the request's JSON or form fields, plus query parameters; a non-JSON body is {value}" },
   "telegram:WatchUpdates": { title: "Trigger: Telegram bot update", input: "(none; first module)", output: "the Telegram update: message{text,chat{id},from,reply_to_message}, callback_query{data,message}" },
   "scenario-service:StartSubscenario": { title: "Trigger: called by another scenario", input: "(none; first module)", output: "the fields the caller sent" },
+  "tca-platform:call": {
+    title: "The Coach Architect platform: call",
+    input:
+      "workspace_id (from the trigger, {{1.workspace_id}}), endpoint (leads | contacts/upsert | activities | memberships/<id>/move | memberships/<id>/exit | approvals | payments | metrics | notify), body (JSON). leads {full_name,email?,phone?,source,tags?,funnel?}; activities {kind,summary,contact_id?|deal_id?|order_id?}; move {stage}; exit {event}; approvals {kind,title,body?,preview_url?,contact_id?,deal_id?,callback_path}; payments {amount,currency,status,provider,provider_ref,contact_id?|deal_id?|quote_id?}; metrics [{day,source,spend,currency,impressions,clicks,leads}]; notify {text,link?}",
+    output: "{statusCode, body}: the platform's reply",
+  },
   "gateway:WebhookRespond": { title: "Reply to the webhook caller", input: "status (number), body (text), headers [{key,value}]", output: "-" },
   "builtin:BasicRouter": { title: "Router", input: "routes: [{flow:[...]}]; each route runs in order if its first module's filter passes", output: "-" },
   "builtin:BasicFeeder": { title: "Iterator", input: "array", output: "one bundle per item (an item's fields, or {value} for plain values)" },

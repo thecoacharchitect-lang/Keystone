@@ -2,6 +2,26 @@
 
 Decisions and progress, newest first. Moves into the private repo (docs/PROJECT_LOG.md) once it exists.
 
+## 2026-12-15 · Platform link, step 1: signed calls both ways (staging)
+
+**Brief checks (from the platform brief)**
+- Public repo, full history scanned: no real secrets. Test files hold made-up values only (two were checked against the real stored Pushover keys: different). No Cloudflare account id, Supabase ref or real Make hook in the code.
+- Keystone does not use Supabase sign-in; "Allow new users to sign up" can be off. Keystone never touches the `tca` schema.
+
+**Decisions (Pankaj)**
+- Traveleo guest messages go by email for now; WhatsApp stays out until opened.
+- Keystone drafts the wording of the 17 Traveleo flows; Pankaj (and Sanchit) approve before testing.
+- Pushover vs Telegram for meeting alarms: parked.
+
+**Done**
+- `/hook/<pack>/<flow>` (e.g. `traveleo/quote-send`): must carry X-Keystone-Timestamp (5-minute window) and X-Keystone-Signature (HMAC-SHA256 of "<timestamp>.<body>"); a repeated Idempotency-Key counts as done; 202 only when the run is queued, 503 when the flow is off or the secret is not set, 401 when the signature is wrong. Never relayed to Make.
+- New module `tca-platform:call`: signed POST to {PLATFORM_URL}/keystone/w/<workspace>/<endpoint>, only the platform's 9 endpoints, same Idempotency-Key on retries, retries 5xx twice, never retries a 4xx, planned (not sent) in shadow.
+- The setup check now lists Worker secrets a flow needs (KEYSTONE_SHARED_SECRET, PLATFORM_URL, ANTHROPIC_API_KEY).
+- 151 tests pass; deployed to staging and smoke-tested.
+
+**Waiting on**
+- KEYSTONE_SHARED_SECRET (Pankaj enters it in Cloudflare) and the platform's staging address (about 17 Dec).
+
 ## 2026-12-15 · All 10 Phase 1 routes tested on staging
 
 **Done**

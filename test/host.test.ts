@@ -144,7 +144,7 @@ describe("admin API", () => {
     expect(r.status).toBe(200);
     const saved = (await r.json()) as any;
     expect(saved.scenario.version).toBe(1);
-    expect(saved.setup).toEqual({ ready: false, unsupportedModules: ["instagram-business:CreatePost"], missingConnections: ["77"], missingSecrets: ["sig"] });
+    expect(saved.setup).toEqual({ ready: false, unsupportedModules: ["instagram-business:CreatePost"], missingConnections: ["77"], missingSecrets: ["sig"], missingWorkerSecrets: [] });
 
     bp.flow.pop();
     await handleAdmin(t.p, admin("PUT", "scenarios/hello", { name: "Hello", blueprint: bp, hook: "hello", note: "drop instagram" }), ["scenarios", "hello"]);
@@ -233,6 +233,6 @@ describe("admin API", () => {
     expect(await decrypt(KEY, (await t.scenarios.getSecrets()).razorpay_key_id)).toBe("rzp_live_SECRET");
     expect(JSON.stringify(t.scenarios.secrets)).not.toContain("rzp_live_SECRET");
     expect(await t.store.records.get("ds:300", "a")).toEqual({ v: 1 });
-    expect(res.setup).toEqual({ ready: true, unsupportedModules: [], missingConnections: [], missingSecrets: [] });
+    expect(res.setup).toEqual({ ready: true, unsupportedModules: [], missingConnections: [], missingSecrets: [], missingWorkerSecrets: [] });
   });
 });

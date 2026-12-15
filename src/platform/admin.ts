@@ -23,6 +23,7 @@ import { resolveMode, runAutomation } from "../engine/runner";
 import type { Mode } from "../engine/types";
 import { CATALOG, fieldsOf } from "./catalog";
 import { encrypt } from "./crypto";
+import { HOOK_PATH, isPlatformHook } from "./keystone-link";
 import { startGoogle } from "./oauth-google";
 import { draftScenario } from "./draft";
 import { services } from "./host";
@@ -38,7 +39,7 @@ const MODES: Mode[] = ["live", "shadow", "off"];
 const ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 
 /** What a scenario still needs before it can run: modules, connections, secrets. */
-export async function setupCheck(p: Platform, bp: Blueprint) {
+export async function setupCheck(p: Platform, bp: Blueprint, hook?: string | null) {
   const unsupported = new Set<string>();
   const connIds = new Set<string>();
   for (const m of modulesOf(bp.flow ?? [])) {
@@ -49,11 +50,20 @@ export async function setupCheck(p: Platform, bp: Blueprint) {
   const have = new Set((await p.scenarios.listConnections()).map((c) => c.id));
   const secretRefs = new Set([...JSON.stringify(bp.flow ?? []).matchAll(/secret\.([a-z0-9_]+)/g)].map((m) => m[1]));
   const secrets = new Set(await p.scenarios.secretNames());
+  // Worker secrets (set in Cloudflare, not in Keystone) that some modules and platform hooks need.
+  const needEnv = new Set<keyof Platform["env"]>();
+  for (const m of modulesOf(bp.flow ?? [])) {
+    if (m.module.startsWith("anthropic-claude:") && !m.parameters?.__IMTCONN__) needEnv.add("ANTHROPIC_API_KEY");
+    if (m.module === "tca-platform:call") (needEnv.add("PLATFORM_URL"), needEnv.add("KEYSTONE_SHARED_SECRET"));
+  }
+  if (hook && isPlatformHook(hook)) needEnv.add("KEYSTONE_SHARED_SECRET");
+  const missingWorkerSecrets = [...needEnv].filter((k) => !p.env[k]).map(String);
   return {
-    ready: !unsupported.size && [...connIds].every((c) => have.has(c)) && [...secretRefs].every((s) => secrets.has(s)),
+    ready: !unsupported.size && [...connIds].every((c) => have.has(c)) && [...secretRefs].every((s) => secrets.has(s)) && !missingWorkerSecrets.length,
     unsupportedModules: [...unsupported],
     missingConnections: [...connIds].filter((c) => !have.has(c)),
     missingSecrets: [...secretRefs].filter((s) => !secrets.has(s)),
+    missingWorkerSecrets,
   };
 }
 
@@ -85,14 +95,14 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
   if (what === "scenarios" && id && !action && m === "GET") {
     const s = await p.scenarios.getScenario(id);
     if (!s) return json(404, { error: "not found" });
-    return json(200, { scenario: s, mode: await resolveMode(p.deps, { id: automationId(s.id) }), versions: await p.scenarios.versions(id), setup: await setupCheck(p, s.blueprint) });
+    return json(200, { scenario: s, mode: await resolveMode(p.deps, { id: automationId(s.id) }), versions: await p.scenarios.versions(id), setup: await setupCheck(p, s.blueprint, s.hook) });
   }
 
   if (what === "scenarios" && id && !action && m === "PUT") {
     if (!ID.test(id)) return json(400, { error: "id: lowercase letters, digits and dashes" });
     const body = (await req.json()) as Partial<Scenario> & { note?: string };
     if (!body.name || !Array.isArray(body.blueprint?.flow)) return json(400, { error: "name and blueprint.flow are required" });
-    if (body.hook && !ID.test(body.hook)) return json(400, { error: "hook: lowercase letters, digits and dashes" });
+    if (body.hook && !HOOK_PATH.test(body.hook)) return json(400, { error: "hook: lowercase letters, digits and dashes, with at most one / (pack/flow)" });
     const prev = await p.scenarios.getScenario(id);
     const s = withNextRun(
       {
@@ -111,7 +121,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
     );
     try {
       const saved = await p.scenarios.saveScenario(s, body.note);
-      return json(200, { scenario: saved, setup: await setupCheck(p, saved.blueprint) });
+      return json(200, { scenario: saved, setup: await setupCheck(p, saved.blueprint, saved.hook) });
     } catch (e) {
       return json(409, { error: (e as Error).message });
     }
@@ -150,7 +160,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
   if (what === "import" && id === "make" && action && m === "POST") {
     if (!/^\d+$/.test(action)) return json(400, { error: "Make scenario id must be a number" });
     const r = await importFromMake(p, Number(action), { copyData: url.searchParams.get("data") === "1" });
-    return json(200, { ...r, setup: await setupCheck(p, r.scenario.blueprint) });
+    return json(200, { ...r, setup: await setupCheck(p, r.scenario.blueprint, r.scenario.hook) });
   }
 
   if (what === "connections" && !id && m === "GET") return json(200, await p.scenarios.listConnections());
@@ -212,7 +222,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
       "drafted by Claude",
     );
     await p.store.setMode(automationId(id), "off"); // a draft never runs until someone switches it on
-    return json(200, { scenario: saved, notes: d.notes, setup: await setupCheck(p, saved.blueprint) });
+    return json(200, { scenario: saved, notes: d.notes, setup: await setupCheck(p, saved.blueprint, saved.hook) });
   }
 
   if (what === "data-stores" && !id && m === "GET") return json(200, await p.scenarios.listDataStores());
