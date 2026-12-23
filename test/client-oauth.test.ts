@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { handlePlatformApi } from "../src/platform/platform-api";
 import { openConnection } from "../src/platform/client-connections";
 import { publish } from "../src/platform/publish";
-import { signInCallback, signInPick } from "../src/platform/client-oauth";
+import { linkedInKeyNames, signInCallback, signInPick } from "../src/platform/client-oauth";
 import { signedHeaders } from "../src/platform/keystone-link";
 import { testPlatform } from "./helpers";
 
@@ -75,5 +75,16 @@ describe("the Connect button", () => {
     const { p } = setup();
     const res = await callback(p, (await connect(p)).body.url, "&error=access_denied");
     expect(await res.text()).toMatch(/Access was not given/);
+  });
+
+  it("uses each client's own LinkedIn app, and never lends it to another", async () => {
+    const [idA, secretA] = linkedInKeyNames(WS), [idB, secretB] = linkedInKeyNames(OTHER);
+    const button = async (x: any, ws: string) => (await call(x, { workspace_id: ws, action: "list" })).body.apps.find((a: any) => a.app === "linkedin").signin;
+    const one = setup({ [idA]: "app-a", [secretA]: "secret-a" }).p;
+    expect([await button(one, WS), await button(one, OTHER)]).toEqual([true, false]);
+    expect((await connect(one, OTHER, "linkedin")).status).toBe(400);
+    const two = setup({ [idA]: "app-a", [secretA]: "secret-a", [idB]: "app-b", [secretB]: "secret-b" }).p;
+    const used = async (ws: string) => new URL((await connect(two, ws, "linkedin")).body.url).searchParams.get("client_id");
+    expect([await used(WS), await used(OTHER)]).toEqual(["app-a", "app-b"]);
   });
 });

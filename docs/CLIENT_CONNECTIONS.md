@@ -47,7 +47,10 @@ One-time agency setup, per service:
 | Service | Worker secrets | App setup |
 |---|---|---|
 | Facebook, Instagram | `META_APP_ID`, `META_APP_SECRET` | Facebook Login; redirect `<worker>/oauth/connect/callback`. Until App Review gives Advanced Access, only people with a role on the app can connect. |
-| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | Community Management API approval; same redirect. Tokens last about 60 days, then the client presses Reconnect. |
+| LinkedIn (each client's own app) | `LINKEDIN_ID_<client>`, `LINKEDIN_SECRET_<client>` | Community Management API approval; same redirect. Tokens last about 60 days, then the client presses Reconnect. |
 | Google Drive | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Drive API; same redirect. `drive.readonly` is restricted: while the app is in Testing, add the client as a test user (access lasts 7 days). |
+
+LinkedIn has no shared app. `<client>` is the workspace id without dashes, in capitals; only that client can sign in
+with those keys.
 
 Not yet tried against the real services.

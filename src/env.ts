@@ -36,8 +36,7 @@ export interface Env {
   // The Connect buttons for client accounts (secrets)
   META_APP_ID?: string;
   META_APP_SECRET?: string;
-  LINKEDIN_CLIENT_ID?: string;
-  LINKEDIN_CLIENT_SECRET?: string;
+  // LinkedIn sign-in: each client's own app, as secrets LINKEDIN_ID_<client> and LINKEDIN_SECRET_<client>.
 
   // Google (one OAuth client, one refresh token per connected account)
   GOOGLE_CLIENT_ID: string;

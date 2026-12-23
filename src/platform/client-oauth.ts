@@ -8,8 +8,9 @@
  *   POST /oauth/connect/pick              → saves the choice, checks it, returns to the dashboard
  *
  * Both random keys live in KV for a short time and are used once. Needs, per service:
- * META_APP_ID/SECRET, LINKEDIN_CLIENT_ID/SECRET, GOOGLE_CLIENT_ID/SECRET, with the redirect URI
- * <worker>/oauth/connect/callback registered in that service's app.
+ * META_APP_ID/SECRET and GOOGLE_CLIENT_ID/SECRET (ours, shared), and for LinkedIn each client's OWN app:
+ * LINKEDIN_ID_<client> / LINKEDIN_SECRET_<client>. The redirect URI <worker>/oauth/connect/callback is
+ * registered in each app.
  */
 import { CONFIG } from "../config";
 import type { Platform } from "../engine/intake";
@@ -19,12 +20,19 @@ import type { StoredConnection } from "./store";
 
 const PATH = "/oauth/connect/callback";
 
-function keys(p: Platform, app: ClientApp): [string, string] | null {
+/** A client's LinkedIn app is theirs alone: it is looked up by their workspace and there is no shared one. */
+export const linkedInKeyNames = (workspace: string) => {
+  const client = workspace.replace(/-/g, "").toUpperCase();
+  return [`LINKEDIN_ID_${client}`, `LINKEDIN_SECRET_${client}`] as const;
+};
+
+function keys(p: Platform, app: ClientApp, workspace: string): [string, string] | null {
   const e = p.env;
-  const pair = app === "linkedin" ? [e.LINKEDIN_CLIENT_ID, e.LINKEDIN_CLIENT_SECRET] : app === "drive" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
+  const own = () => linkedInKeyNames(workspace).map((n) => (e as unknown as Record<string, string | undefined>)[n]);
+  const pair = app === "linkedin" ? own() : app === "drive" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
   return pair[0] && pair[1] ? (pair as [string, string]) : null;
 }
-export const canSignIn = (p: Platform, app: ClientApp) => keys(p, app) !== null;
+export const canSignIn = (p: Platform, app: ClientApp, workspace: string) => keys(p, app, workspace) !== null;
 
 const SCOPES: Record<ClientApp, string> = {
   facebook: "pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,business_management",
@@ -37,7 +45,7 @@ interface State { workspace: string; app: ClientApp; business: string; back: str
 interface Choice { asset: string; name: string; token: Record<string, string> }
 
 export async function startSignIn(p: Platform, req: Request, workspace: string, app: ClientApp, business: string, back: string): Promise<string> {
-  const k = keys(p, app);
+  const k = keys(p, app, workspace);
   if (!k) throw new ConnectionInputError(`Sign-in for ${CLIENT_APPS[app].label} is not set up yet`);
   if (!/^https:\/\//.test(back)) throw new ConnectionInputError("the return address is missing");
   const state = crypto.randomUUID();
@@ -62,7 +70,7 @@ const form = (data: Record<string, string>): RequestInit => ({ method: "POST", h
 
 /** Trades the one-time code for a token and lists what this person can connect. */
 async function choices(p: Platform, s: State, code: string): Promise<Choice[]> {
-  const [id, secret] = keys(p, s.app)!;
+  const [id, secret] = keys(p, s.app, s.workspace)!;
   const grant = { code, client_id: id, client_secret: secret, redirect_uri: s.redirect, grant_type: "authorization_code" };
 
   if (s.app === "facebook" || s.app === "instagram") {
@@ -118,7 +126,7 @@ async function once<T>(p: Platform, key: string): Promise<T | null> {
 export async function signInCallback(p: Platform, req: Request): Promise<Response> {
   const q = new URL(req.url).searchParams;
   const s = await once<State>(p, "connect:" + (q.get("state") ?? ""));
-  if (!s || !isClientApp(s.app) || !keys(p, s.app)) return failed("This link expired or was already used. Press Connect again.");
+  if (!s || !isClientApp(s.app) || !keys(p, s.app, s.workspace)) return failed("This link expired or was already used. Press Connect again.");
   if (q.get("error") || !q.get("code")) return failed("Access was not given. Press Connect again and allow it.", s.back);
   let found: Choice[];
   try {

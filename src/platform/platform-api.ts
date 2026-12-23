@@ -89,7 +89,7 @@ async function overview(p: Platform, workspace: string) {
       /** The agency side is set up, so the client can be connected. */
       ready: !!house,
       /** The client can press Connect and sign in. */
-      signin: canSignIn(p, app),
+      signin: canSignIn(p, app, workspace),
       /** What the client adds or shares with (our Meta business ID, Page admin, service email). */
       partner: house?.config?.partner ?? null,
       connection: mine
