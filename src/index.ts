@@ -1,9 +1,12 @@
 import { googleCallback } from "./platform/oauth-google";
+import { signInCallback, signInPick } from "./platform/client-oauth";
 import { publicPage } from "./public-pages";
 import type { Env, QueueMessage } from "./env";
 import { handleAdmin } from "./engine/admin";
 import { alert, handleCron, handleQueueMessage, handleRazorpay, handleTelegram, handleWeb, platformFor } from "./engine/intake";
 import { handleHook, handleSchedule } from "./platform/host";
+import { checkClientConnections } from "./platform/client-connections";
+import { handlePlatformApi } from "./platform/platform-api";
 import { serveDashboard } from "./dashboard/assets";
 
 export { AlarmTimer } from "./engine/alarms";
@@ -19,6 +22,9 @@ export default {
       if (parts[0] === "app" && req.method === "GET") return serveDashboard(parts) ?? new Response("not found", { status: 404 });
       if (parts[0] === "hook" && parts[1] && parts.length <= 3) return await handleHook(p, req, parts.slice(1).join("/"));
       if (parts[0] === "oauth" && parts[1] === "google" && parts[2] === "callback" && req.method === "GET") return await googleCallback(p, req);
+      if (parts[0] === "oauth" && parts[1] === "connect" && parts[2] === "callback" && req.method === "GET") return await signInCallback(p, req);
+      if (parts[0] === "oauth" && parts[1] === "connect" && parts[2] === "pick" && req.method === "POST") return await signInPick(p, req);
+      if (parts[0] === "platform") return await handlePlatformApi(p, req, parts.slice(1));
       if (parts[0] === "admin") return await handleAdmin(p, req, parts.slice(1));
       if (req.method === "GET" && parts.length <= 1) { const pg = publicPage(parts[0] ?? ""); if (pg) return pg; }
       if (parts[0] === "health") return new Response(JSON.stringify({ ok: true, env: env.ENVIRONMENT }), { headers: { "Content-Type": "application/json" } });
@@ -47,6 +53,10 @@ export default {
     const p = platformFor(env, (x) => ctx.waitUntil(x));
     // Every minute: saved scenarios on a schedule. Other crons: the Phase 1 automations.
     if (controller.cron === "* * * * *") await handleSchedule(p, new Date(controller.scheduledTime));
-    else await handleCron(p, controller.cron, new Date(controller.scheduledTime));
+    else {
+      await handleCron(p, controller.cron, new Date(controller.scheduledTime));
+      // Daily: test every client's connection.
+      if (controller.cron === "30 4 * * *") ctx.waitUntil(checkClientConnections(p));
+    }
   },
 } satisfies ExportedHandler<Env, QueueMessage>;

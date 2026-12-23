@@ -59,9 +59,9 @@ export async function setupCheck(p: Platform, bp: Blueprint, hook?: string | nul
   if (hook && isPlatformHook(hook)) needEnv.add("KEYSTONE_SHARED_SECRET");
   const missingWorkerSecrets = [...needEnv].filter((k) => !p.env[k]).map(String);
   return {
-    ready: !unsupported.size && [...connIds].every((c) => have.has(c)) && [...secretRefs].every((s) => secrets.has(s)) && !missingWorkerSecrets.length,
+    ready: !unsupported.size && [...connIds].every((c) => have.has(c) || c.startsWith("client:")) && [...secretRefs].every((s) => secrets.has(s)) && !missingWorkerSecrets.length,
     unsupportedModules: [...unsupported],
-    missingConnections: [...connIds].filter((c) => !have.has(c)),
+    missingConnections: [...connIds].filter((c) => !have.has(c) && !c.startsWith("client:")),
     missingSecrets: [...secretRefs].filter((s) => !secrets.has(s)),
     missingWorkerSecrets,
   };
@@ -172,7 +172,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
       for (const mod of modulesOf(sc.blueprint.flow)) {
         const pr = (mod.parameters ?? {}) as Record<string, unknown>;
         const cid = pr.__IMTCONN__ ?? pr.__IMTKEY__ ?? pr.apiKeyAccount ?? pr.account;
-        if (cid === undefined || cid === null || cid === "" || known.has(String(cid))) continue;
+        if (cid === undefined || cid === null || cid === "" || known.has(String(cid)) || String(cid).startsWith("client:")) continue;
         const e = need.get(String(cid)) ?? { id: String(cid), app: mod.module.split(":")[0], scenarios: [] };
         if (!e.scenarios.includes(sc.name)) e.scenarios.push(sc.name);
         need.set(String(cid), e);
@@ -183,6 +183,7 @@ export async function handlePlatformAdmin(p: Platform, req: Request, path: strin
   if (what === "connections" && id && m === "PUT") {
     const b = (await req.json()) as { app: string; label: string; secret: Record<string, string>; config?: Record<string, string> };
     if (!b.app || !b.label || !b.secret || typeof b.secret !== "object") return json(400, { error: "app, label and secret are required" });
+    if ((await p.scenarios.getConnection(id))?.owner || id.startsWith("w-")) return json(409, { error: "that id belongs to a client's connection (manage it on the platform)" });
     await p.scenarios.putConnection({ id, app: b.app, label: b.label, config: b.config, secret: await encrypt(p.env.CONNECTIONS_KEY, JSON.stringify(b.secret)) });
     return json(200, { id, app: b.app, label: b.label });
   }

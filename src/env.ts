@@ -33,6 +33,12 @@ export interface Env {
   RAZORPAY_WEBHOOK_SECRET: string;
   RAZORPAY_PAGE_URL?: string; // fallback payment page when API keys are not set
 
+  // The Connect buttons for client accounts (secrets)
+  META_APP_ID?: string;
+  META_APP_SECRET?: string;
+  LINKEDIN_CLIENT_ID?: string;
+  LINKEDIN_CLIENT_SECRET?: string;
+
   // Google (one OAuth client, one refresh token per connected account)
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;

@@ -10,6 +10,7 @@
  * Every module call is a logged step; outside changes are effects, so shadow mode and
  * safe retries work for every scenario without extra code.
  */
+import { CLIENT_SAFE } from "./client-connections";
 import type { Ctx } from "../engine/types";
 import { render, toText, toNum, type Scope } from "./expr";
 import { passes } from "./filters";
@@ -144,7 +145,10 @@ class Interpreter {
       connection: (id) => {
         const cid = id ?? params.__IMTCONN__ ?? params.__IMTKEY__ ?? params.apiKeyAccount ?? params.apiKeyCredential ?? params.basicAuthCredential ?? params.account;
         if (cid === undefined || cid === null || cid === "") throw new Error(`${label}: no connection set`);
-        return this.services.connection(String(cid));
+        return this.services.connection(String(cid)).then((c) => {
+          if (c.owner && !CLIENT_SAFE.has(m.module)) throw new Error(`${label}: this step may not use a client's connection`);
+          return c;
+        });
       },
     };
     let res: unknown;

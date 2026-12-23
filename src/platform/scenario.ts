@@ -1,5 +1,6 @@
 import type { Automation, SyncResponse } from "../engine/types";
 import { runScenario } from "./interpreter";
+import { isPlatformHook, WORKSPACE_ID } from "./keystone-link";
 import type { FlowModule, Scenario, Services } from "./types";
 
 export function* modulesOf(flow: FlowModule[]): Generator<FlowModule> {
@@ -28,7 +29,10 @@ export function scenarioAutomation(s: Scenario, services: Services, onReturn?: (
     trigger: { source: "hook", name: s.hook ?? s.id },
     sync,
     async run(ctx, payload): Promise<SyncResponse | void> {
-      const returned = await runScenario(ctx, s, payload, services);
+      // Only a signed platform call says which client a run is for; subscenarios inherit it.
+      const ws = ctx.event.source === "hook" && s.hook && isPlatformHook(s.hook) ? (payload as { workspace_id?: unknown } | null)?.workspace_id : undefined;
+      const forRun = typeof ws === "string" && WORKSPACE_ID.test(ws) && services.forWorkspace ? services.forWorkspace(ws) : services;
+      const returned = await runScenario(ctx, s, payload, forRun);
       onReturn?.(returned);
       // Make answers "Accepted" when a scenario ends without a Webhook response module running.
       if (sync) return { status: 200, body: "Accepted", headers: { "Content-Type": "text/plain" } };

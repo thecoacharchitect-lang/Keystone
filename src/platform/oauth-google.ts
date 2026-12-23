@@ -78,6 +78,7 @@ export async function googleCallback(p: Platform, req: Request): Promise<Respons
   const missing = GOOGLE_KINDS[kind].scopes.filter((s) => !(tok.scope ?? "").split(" ").includes(s));
   if (missing.length) return back(req, { google: "error", msg: "Some permissions were not ticked on Google's page. Start again and allow all of them.", id });
 
+  if (id.startsWith("w-")) return back(req, { google: "error", msg: "That id belongs to a client's connection. Use another.", id });
   const email = emailOf(tok.id_token);
   await p.scenarios.putConnection({
     id,

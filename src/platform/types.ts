@@ -73,6 +73,8 @@ export interface Connection {
   secret: Record<string, string>;
   /** Non-secret settings, e.g. { header: "Authorization", prefix: "Bearer" }. */
   config?: Record<string, string>;
+  /** Set on a client's own connection: the platform workspace it belongs to. */
+  owner?: string;
 }
 
 export interface ModuleIO {
@@ -98,6 +100,8 @@ export interface RunState {
 
 /** What modules need from the platform around them. */
 export interface Services {
+  /** The same services for a run belonging to one client (lets it use that client's connections). */
+  forWorkspace?(workspace: string): Services;
   /** A stored connection, decrypted. `id` is ours or the Make connection id it was imported from. */
   connection(id: string): Promise<Connection>;
   /**

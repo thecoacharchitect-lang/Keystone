@@ -7,6 +7,7 @@ import { isPlatformHook, verifySigned } from "./keystone-link";
 import { resolveMode, runAutomation } from "../engine/runner";
 import type { Automation, Mode } from "../engine/types";
 import { byId } from "../registry";
+import { openConnection } from "./client-connections";
 import { decrypt } from "./crypto";
 import { automationId, scenarioAutomation } from "./scenario";
 import { nextRun } from "./schedule";
@@ -25,22 +26,19 @@ export async function loadSecrets(p: Platform): Promise<Record<string, string>> 
   return out;
 }
 
-export function services(p: Platform, depth = 0): Services {
+export function services(p: Platform, depth = 0, workspace?: string): Services {
   const conns = new Map<string, Promise<Connection>>();
   let secrets: Promise<Record<string, string>> | undefined;
   const self: Services = {
     connection(id) {
       let c = conns.get(id);
       if (!c) {
-        c = (async () => {
-          const row = await p.scenarios.getConnection(id);
-          if (!row) throw new Error(`Connection ${id} is not set up yet (add it under Connections)`);
-          return { id: row.id, app: row.app, label: row.label, config: row.config, secret: JSON.parse(await decrypt(p.env.CONNECTIONS_KEY, row.secret)) };
-        })();
+        c = openConnection(p, id, workspace);
         conns.set(id, c);
       }
       return c;
     },
+    forWorkspace: (ws) => services(p, depth, ws),
     secrets: () => (secrets ??= loadSecrets(p)),
     async scenarioControl(ref, action, mode) {
       const s = await findScenario(p, ref);
@@ -67,7 +65,7 @@ export function services(p: Platform, depth = 0): Services {
       }
       if (depth >= MAX_DEPTH) throw new Error(`Subscenarios nested more than ${MAX_DEPTH} deep`);
       let returned: unknown;
-      const a = scenarioAutomation(s, services(p, depth + 1), (v) => (returned = v));
+      const a = scenarioAutomation(s, services(p, depth + 1, workspace), (v) => (returned = v));
       const event = (await p.store.getEvent(ev.id))!;
       const res = await runAutomation(a, event, p.deps, forced);
       if (res.status === "error") throw new Error(`Subscenario ${s.name} failed: ${res.error?.message}`);

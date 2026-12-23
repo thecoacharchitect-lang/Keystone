@@ -1,0 +1,53 @@
+# Client connections
+
+A client never gives a password. The token stays on an agency ("house") connection; the client's
+connection records only which Page, account or folder is theirs and is locked to it.
+
+## One-time agency setup (PUT /admin/connections/<id>)
+
+| id | app | secret | config.partner (shown to clients) |
+|---|---|---|---|
+| house-meta | meta | { "access_token": system-user token with Page and Instagram publishing permissions } | our Meta Business ID |
+| house-linkedin | linkedin | { "access_token": token of the person who is Page admin } (expires; renew) | that person's LinkedIn profile name |
+| house-google-drive | google-service | { "client_email", "private_key" } from a Google service account with the Drive API on | the service account email |
+
+## Per client (in the platform: My work > Marketing > Connections)
+
+1. The client follows the step shown on their card (add partner, add admin, share folder).
+2. Meta only: in our Business settings, assign the shared Page / Instagram account to the system user.
+3. Agency enters the Page ID, account ID or folder link and presses "Save and check".
+
+## Using one in a scenario
+
+Set the step's connection to `client:facebook`, `client:instagram` or `client:linkedin`. It resolves
+to the client named in the signed platform call (`workspace_id`). Only the posting steps may use it,
+and it posts only to that client's own Page or account. Queued (not waited-for) subscenarios and
+scheduled runs have no client, so they cannot use it. Drive folders are checked but not yet read.
+
+## Daily check
+
+10:00 IST with the daily run. A refused check marks the connection broken, pauses its use and alerts
+the owner once. Network faults and rate limits change nothing.
+
+## Order to apply
+
+Database migration 0003 before the new Worker code.
+
+## Not covered yet
+
+WhatsApp and YouTube. Not tested against the real Meta, LinkedIn or Google services.
+
+## Connect buttons (client signs in)
+
+The client presses Connect in their dashboard, signs in with the service, allows access and chooses the page,
+account or folder. Their token is stored encrypted on their own connection. The partner method above still works.
+
+One-time agency setup, per service:
+
+| Service | Worker secrets | App setup |
+|---|---|---|
+| Facebook, Instagram | `META_APP_ID`, `META_APP_SECRET` | Facebook Login; redirect `<worker>/oauth/connect/callback`. Until App Review gives Advanced Access, only people with a role on the app can connect. |
+| LinkedIn | `LINKEDIN_CLIENT_ID`, `LINKEDIN_CLIENT_SECRET` | Community Management API approval; same redirect. Tokens last about 60 days, then the client presses Reconnect. |
+| Google Drive | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | Drive API; same redirect. `drive.readonly` is restricted: while the app is in Testing, add the client as a test user (access lasts 7 days). |
+
+Not yet tried against the real services.

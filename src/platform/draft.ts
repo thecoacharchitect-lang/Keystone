@@ -103,7 +103,7 @@ export function parseDraft(text: string): Draft {
 
 export async function draftScenario(p: Platform, description: string): Promise<Draft> {
   const client = new Anthropic({ apiKey: p.env.ANTHROPIC_API_KEY, fetch: p.fetch, maxRetries: 2 });
-  const prompt = draftPrompt(description, await p.scenarios.listConnections(), await p.scenarios.listDataStores());
+  const prompt = draftPrompt(description, (await p.scenarios.listConnections()).filter((c) => !c.owner), await p.scenarios.listDataStores());
   const stream = (client.beta.messages as any).stream({
     model: p.env.DRAFT_MODEL || "claude-opus-5-5",
     max_tokens: 32000,

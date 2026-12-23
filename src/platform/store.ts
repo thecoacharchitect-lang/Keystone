@@ -7,6 +7,11 @@ export interface StoredConnection {
   label: string;
   secret: string;
   config?: Record<string, string>;
+  /** Platform workspace id when this is one client's connection; empty = agency connection. */
+  owner?: string | null;
+  status?: "ok" | "broken" | null;
+  checked_at?: string | null;
+  detail?: string | null;
 }
 
 export interface DataStoreInfo {
@@ -30,6 +35,7 @@ export interface PlatformStore {
   getConnection(id: string): Promise<StoredConnection | null>;
   putConnection(c: StoredConnection): Promise<void>;
   listConnections(): Promise<Omit<StoredConnection, "secret">[]>;
+  deleteConnection(id: string): Promise<void>;
 
   /** name → sealed value */
   getSecrets(): Promise<Record<string, string>>;
@@ -86,6 +92,9 @@ export class MemoryPlatformStore implements PlatformStore {
   }
   async listConnections() {
     return [...this.connections.values()].map(({ secret: _s, ...rest }) => rest);
+  }
+  async deleteConnection(id: string) {
+    this.connections.delete(id);
   }
   async getSecrets() {
     return Object.fromEntries(this.secrets);
@@ -183,13 +192,17 @@ export class SupabasePlatformStore implements PlatformStore {
   }
   async getConnection(id: string) {
     const r = await this.one(`connections?id=eq.${encodeURIComponent(id)}&select=*`);
-    return r ? { id: r.id, app: r.app, label: r.label, secret: r.secret, config: r.config } : null;
+    return r ? { id: r.id, app: r.app, label: r.label, secret: r.secret, config: r.config, owner: r.owner, status: r.status, checked_at: r.checked_at, detail: r.detail } : null;
   }
   async putConnection(c: StoredConnection) {
     await this.upsert("connections", { ...c, config: c.config ?? {}, updated_at: new Date().toISOString() });
   }
   async listConnections() {
-    return (await this.req("connections?select=id,app,label,config&order=app,label")) as Omit<StoredConnection, "secret">[];
+    // select=* so the list keeps working whichever migrations have run; the sealed secret is dropped here.
+    return ((await this.req("connections?select=*&order=app,label")) as Row[]).map(({ secret: _s, ...rest }) => rest) as Omit<StoredConnection, "secret">[];
+  }
+  async deleteConnection(id: string) {
+    await this.req(`connections?id=eq.${encodeURIComponent(id)}`, { method: "DELETE" });
   }
   async getSecrets() {
     return Object.fromEntries(((await this.req("secrets?select=name,value")) as Row[]).map((r) => [r.name, r.value]));

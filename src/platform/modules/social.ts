@@ -4,6 +4,16 @@ import { toNum, toText } from "../expr";
 import { ModuleError, type ModuleIO, type ModuleImpl } from "../types";
 import { apiCallModule, request, toBytes } from "./net";
 
+/** A client's connection posts only to that client's own page or account, whatever the step says. */
+async function ownAsset(io: ModuleIO, asked: unknown, key: string) {
+  const c = await io.connection();
+  if (!c.owner) return toText(asked);
+  const own = c.config?.[key];
+  if (!own) throw new Error(`${io.label}: ${c.label} has nothing connected`);
+  if (toText(asked) && toText(asked) !== own) throw new Error(`${io.label}: ${toText(asked)} is not this client's (connected: ${own})`);
+  return own;
+}
+
 // ---------- Meta Graph API ----------
 const GRAPH = () => `https://graph.facebook.com/${CONFIG.META_GRAPH_VERSION}`;
 
@@ -59,7 +69,7 @@ const facebook: Record<string, ModuleImpl> = {
     shadow: fakeId,
     async run(io) {
       const i = io.input;
-      const page = toText(i.page_id);
+      const page = await ownAsset(io, i.page_id, "page_id");
       const token = await pageToken(io, page);
       const photos: any[] = Array.isArray(i.photos) ? i.photos : [];
       if (!photos.length) throw new Error(`${io.label}: no photos`);
@@ -134,7 +144,7 @@ const instagram: Record<string, ModuleImpl> = {
     shadow: () => ({ id: "shadow", shadow: true }),
     async run(io) {
       const i = io.input;
-      const acct = toText(i.accountId);
+      const acct = await ownAsset(io, i.accountId, "ig_id");
       const c = await graph(io, `${acct}/media`, { method: "POST", params: { image_url: i.image_url ?? i.imageUrl, caption: i.caption, alt_text: i.alt_text } });
       await waitForContainer(io, c.id);
       return graph(io, `${acct}/media_publish`, { method: "POST", params: { creation_id: c.id } });
@@ -185,6 +195,7 @@ async function liHeaders(io: ModuleIO) {
 
 async function liAuthor(io: ModuleIO, headers: Record<string, string>) {
   const c = await io.connection();
+  if (c.owner) return ownAsset(io, io.input.author, "author_urn");
   if (io.input.author) return toText(io.input.author);
   if (c.config?.author_urn) return c.config.author_urn as string;
   const r = await request(io, `${LI}/v2/userinfo`, { headers: { Authorization: headers.Authorization } });
