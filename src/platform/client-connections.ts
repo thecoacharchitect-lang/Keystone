@@ -147,6 +147,13 @@ async function probe(p: Platform, app: ClientApp, row: StoredConnection): Promis
   }
   const asset = config[CLIENT_APPS[app].asset];
 
+  if (app === "instagram" && config.login === "instagram") {
+    const r = await ask(p, `https://graph.instagram.com/${CONFIG.META_GRAPH_VERSION}/me?fields=user_id,username`, { Authorization: `Bearer ${house.secret.access_token}` });
+    if (!("body" in r)) return r;
+    if (String(r.body.user_id ?? r.body.id) !== asset) return { ok: false, broken: true, why: "this login is a different Instagram account than the one connected" };
+    return { ok: true, name: `@${r.body.username}` };
+  }
+
   if (app === "facebook" || app === "instagram") {
     const token = house.secret.access_token ?? house.secret.token;
     const fields = app === "facebook" ? (config.signed_in ? "name" : "name,access_token") : "username";
@@ -178,12 +185,33 @@ async function probe(p: Platform, app: ClientApp, row: StoredConnection): Promis
   return { ok: true, name: r.body.name };
 }
 
-export async function checkConnection(p: Platform, row: StoredConnection): Promise<StoredConnection> {
+/** Instagram Login tokens last 60 days; renewing one that is a week old keeps it alive for as long as the daily check runs. */
+const REFRESH_AFTER_MS = 7 * 24 * 3600 * 1000;
+async function refreshInstagram(p: Platform, row: StoredConnection): Promise<{ row: StoredConnection } | Result> {
+  const secret = await open(p, row);
+  const now = p.deps.clock?.() ?? new Date();
+  if (secret.refreshed_at && now.getTime() - new Date(secret.refreshed_at).getTime() < REFRESH_AFTER_MS) return { row };
+  const r = await ask(p, `https://graph.instagram.com/refresh_access_token?${new URLSearchParams({ grant_type: "ig_refresh_token", access_token: secret.access_token })}`, {});
+  if (!("body" in r)) return r;
+  const next = { ...row, secret: await encrypt(p.env.CONNECTIONS_KEY, JSON.stringify({ ...secret, access_token: String(r.body.access_token ?? secret.access_token), refreshed_at: now.toISOString() })) };
+  await p.scenarios.putConnection(next);
+  return { row: next };
+}
+
+export async function checkConnection(p: Platform, start: StoredConnection): Promise<StoredConnection> {
+  let row = start;
   if (!row.owner || !isClientApp(row.app)) return row;
-  const r = await probe(p, row.app, row);
+  let r: Result;
+  if (row.app === "instagram" && row.config?.login === "instagram") {
+    const t = await refreshInstagram(p, row);
+    if ("row" in t) {
+      row = t.row;
+      r = await probe(p, row.app as ClientApp, row);
+    } else r = t;
+  } else r = await probe(p, row.app, row);
   const now = (p.deps.clock?.() ?? new Date()).toISOString();
   const next: StoredConnection = r.ok
-    ? { ...row, label: `${CLIENT_APPS[row.app].label}: ${r.name}`, status: "ok", checked_at: now, detail: null }
+    ? { ...row, label: `${CLIENT_APPS[row.app as ClientApp].label}: ${r.name}`, status: "ok", checked_at: now, detail: null }
     : { ...row, status: r.broken ? "broken" : (row.status ?? null), checked_at: now, detail: r.why };
   await p.scenarios.putConnection(next);
   return next;

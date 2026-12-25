@@ -311,3 +311,9 @@ Pankaj asked for an innovative theme with animations and transitions. The dashbo
 - Confirm: Scenario 3 LinkedIn publisher off on purpose; Trial Market Research still used; retire list.
 
 **No code written, nothing deployed.**
+
+## 2026-12-25 — Instagram Login (connect Instagram without a Facebook Page)
+- Connect for Instagram now signs in on Instagram itself when `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET` are set; otherwise Facebook Login as before.
+- Such a connection is marked `config.login = "instagram"`: posting, comments and the check go through graph.instagram.com. The 60-day token is renewed by the daily check once a week.
+- Tests: test/instagram-login.test.ts; full suite and tsc pass. Branch `instagram-login`, not merged, nothing deployed.
+- Still to do by hand: Instagram app id/secret as Worker secrets, redirect URI and an Instagram Tester role in the Meta app.

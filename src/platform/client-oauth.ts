@@ -8,7 +8,7 @@
  *   POST /oauth/connect/pick              → saves the choice, checks it, returns to the dashboard
  *
  * Both random keys live in KV for a short time and are used once. Needs, per service:
- * META_APP_ID/SECRET and GOOGLE_CLIENT_ID/SECRET (ours, shared), and for LinkedIn each client's OWN app:
+ * META_APP_ID/SECRET, INSTAGRAM_APP_ID/SECRET (Instagram Login: no Facebook Page needed) and GOOGLE_CLIENT_ID/SECRET (ours, shared), and for LinkedIn each client's OWN app:
  * LINKEDIN_ID_<client> / LINKEDIN_SECRET_<client>. The redirect URI <worker>/oauth/connect/callback is
  * registered in each app.
  */
@@ -26,13 +26,18 @@ export const linkedInKeyNames = (workspace: string) => {
   return [`LINKEDIN_ID_${client}`, `LINKEDIN_SECRET_${client}`] as const;
 };
 
+/** Instagram can sign in on its own (no Facebook Page) once the Instagram app keys are set; otherwise it uses Facebook Login. */
+export const instagramLogin = (p: Platform, app: ClientApp) => app === "instagram" && !!p.env.INSTAGRAM_APP_ID && !!p.env.INSTAGRAM_APP_SECRET;
+
 function keys(p: Platform, app: ClientApp, workspace: string): [string, string] | null {
   const e = p.env;
   const own = () => linkedInKeyNames(workspace).map((n) => (e as unknown as Record<string, string | undefined>)[n]);
-  const pair = app === "linkedin" ? own() : app === "drive" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
+  const pair = app === "linkedin" ? own() : app === "drive" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : instagramLogin(p, app) ? [e.INSTAGRAM_APP_ID, e.INSTAGRAM_APP_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
   return pair[0] && pair[1] ? (pair as [string, string]) : null;
 }
 export const canSignIn = (p: Platform, app: ClientApp, workspace: string) => keys(p, app, workspace) !== null;
+
+const INSTAGRAM_LOGIN_SCOPES = "instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments";
 
 const SCOPES: Record<ClientApp, string> = {
   facebook: "pages_show_list,pages_read_engagement,pages_manage_posts,pages_read_user_content,business_management",
@@ -51,10 +56,10 @@ export async function startSignIn(p: Platform, req: Request, workspace: string, 
   const state = crypto.randomUUID();
   const redirect = new URL(PATH, req.url).toString();
   await p.env.STUDIO_KV.put("connect:" + state, JSON.stringify({ workspace, app, business: business.slice(0, 100), back, redirect } satisfies State), { expirationTtl: 900 });
-  const base = app === "linkedin" ? "https://www.linkedin.com/oauth/v2/authorization" : app === "drive" ? "https://accounts.google.com/o/oauth2/v2/auth" : `https://www.facebook.com/${CONFIG.META_GRAPH_VERSION}/dialog/oauth`;
+  const base = instagramLogin(p, app) ? "https://www.instagram.com/oauth/authorize" : app === "linkedin" ? "https://www.linkedin.com/oauth/v2/authorization" : app === "drive" ? "https://accounts.google.com/o/oauth2/v2/auth" : `https://www.facebook.com/${CONFIG.META_GRAPH_VERSION}/dialog/oauth`;
   const url = new URL(base);
   url.search = new URLSearchParams({
-    client_id: k[0], redirect_uri: redirect, response_type: "code", scope: SCOPES[app], state,
+    client_id: k[0], redirect_uri: redirect, response_type: "code", scope: instagramLogin(p, app) ? INSTAGRAM_LOGIN_SCOPES : SCOPES[app], state,
     ...(app === "drive" ? { access_type: "offline", prompt: "consent" } : {}),
   }).toString();
   return url.toString();
@@ -72,6 +77,19 @@ const form = (data: Record<string, string>): RequestInit => ({ method: "POST", h
 async function choices(p: Platform, s: State, code: string): Promise<Choice[]> {
   const [id, secret] = keys(p, s.app, s.workspace)!;
   const grant = { code, client_id: id, client_secret: secret, redirect_uri: s.redirect, grant_type: "authorization_code" };
+
+  if (instagramLogin(p, s.app)) {
+    const short = await fetchJson(p, "https://api.instagram.com/oauth/access_token", form(grant));
+    const first = short.data?.[0] ?? short; // the answer is sometimes wrapped in {data:[…]}
+    if (!first.access_token) throw new Error("Instagram did not give access. Try again and allow it.");
+    const ig = `https://graph.instagram.com/${CONFIG.META_GRAPH_VERSION}`;
+    const long = await fetchJson(p, `https://graph.instagram.com/access_token?${new URLSearchParams({ grant_type: "ig_exchange_token", client_secret: secret, access_token: String(first.access_token) })}`);
+    const me = await fetchJson(p, `${ig}/me?fields=user_id,username`, { headers: { Authorization: `Bearer ${long.access_token}` } });
+    const account = String(me.user_id ?? me.id ?? "");
+    if (!account) throw new Error("This Instagram account is not a professional (business or creator) account.");
+    const now = (p.deps.clock?.() ?? new Date()).toISOString();
+    return [{ asset: account, name: `@${me.username}`, token: { access_token: String(long.access_token), login: "instagram", refreshed_at: now } }];
+  }
 
   if (s.app === "facebook" || s.app === "instagram") {
     const graph = `https://graph.facebook.com/${CONFIG.META_GRAPH_VERSION}`;
@@ -135,7 +153,7 @@ export async function signInCallback(p: Platform, req: Request): Promise<Respons
     return failed((e as Error).message, s.back);
   }
   if (!found.length) {
-    const none = { facebook: "This login does not manage any Facebook Page.", instagram: "No Instagram business account is linked to a Page this login manages.", linkedin: "This login is not an admin of any LinkedIn Page.", drive: "No folders were found in this Drive." };
+    const none = { facebook: "This login does not manage any Facebook Page.", instagram: "No Instagram professional account was found for this login.", linkedin: "This login is not an admin of any LinkedIn Page.", drive: "No folders were found in this Drive." };
     return failed(none[s.app], s.back);
   }
   const key = crypto.randomUUID();
@@ -158,6 +176,7 @@ export async function signInPick(p: Platform, req: Request): Promise<Response> {
   if (taken) return failed(`This ${def.label} is already connected to another business.`, s.back);
   const config: Record<string, string> = { [def.asset]: c.asset, signed_in: "yes" };
   if (s.app === "linkedin") config.author_urn = `urn:li:organization:${c.asset}`;
+  if (c.token.login === "instagram") config.login = "instagram";
   const row: StoredConnection = { id: clientConnectionId(s.workspace, s.app), app: s.app, label: def.label, owner: s.workspace, config, secret: await encrypt(p.env.CONNECTIONS_KEY, JSON.stringify(c.token)), status: null, checked_at: null, detail: null };
   await p.scenarios.putConnection(row);
   const checked = await checkConnection(p, row);
