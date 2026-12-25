@@ -39,7 +39,7 @@ describe("the Connect button", () => {
   it("is offered only when the service's app keys are set", async () => {
     const { p } = setup({ GOOGLE_CLIENT_ID: "" });
     const list = await call(p, { workspace_id: WS, action: "list" });
-    expect(list.body.apps.map((a: any) => a.signin)).toEqual([false, false, false, false]);
+    expect(list.body.apps.map((a: any) => a.signin)).toEqual([false, false, false, false, false]);
     expect((await connect(p)).status).toBe(400);
   });
 

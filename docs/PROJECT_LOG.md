@@ -317,3 +317,8 @@ Pankaj asked for an innovative theme with animations and transitions. The dashbo
 - Connect for Instagram now uses a Unified Login configuration when `META_IG_CONFIG_ID` is set (login dialog with `config_id`, token from the normal Meta app id/secret, account from `/me/assigned_instagram_accounts`); otherwise Facebook Login with a Page as before. Posting and comments are unchanged (same graph.facebook.com calls).
 - Tests: test/instagram-unified.test.ts. Not tried against the real service. Branch `instagram-login`, not merged, nothing deployed.
 - To do by hand: the Meta app must be owned by a business portfolio; create the configuration and copy its id into the `META_IG_CONFIG_ID` Worker secret.
+
+## 2026-12-26 — YouTube connection and Shorts posting
+- New app `youtube` in client connections: Connect with Google (offline access), channel chosen from `channels?mine=true`, refresh token stored per client, daily check by channel list.
+- `publish` for YouTube: resumable upload of one video link, public, title from caption's first line, `#Shorts` added. Comments are not read.
+- Tests: test/youtube.test.ts; list test now expects five apps. Branch `youtube-connection` (on top of `instagram-login`), not merged, nothing deployed.

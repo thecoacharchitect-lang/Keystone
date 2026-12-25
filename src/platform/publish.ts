@@ -5,11 +5,11 @@
  */
 import { CONFIG } from "../config";
 import type { Platform } from "../engine/intake";
-import { openConnection } from "./client-connections";
+import { googleAccess, openConnection } from "./client-connections";
 import { liEscape } from "./modules/social";
 
-export type PublishApp = "facebook" | "instagram" | "linkedin";
-export const isPublishApp = (a: unknown): a is PublishApp => a === "facebook" || a === "instagram" || a === "linkedin";
+export type PublishApp = "facebook" | "instagram" | "linkedin" | "youtube";
+export const isPublishApp = (a: unknown): a is PublishApp => a === "facebook" || a === "instagram" || a === "linkedin" || a === "youtube";
 
 /** `unclear` means the post may or may not be out, so nobody should retry it blindly. */
 export class PublishError extends Error {
@@ -117,11 +117,39 @@ async function linkedin(p: Platform, token: string, author: string, c: Content):
   return r.headers.get("x-restli-id") ?? r.body?.id ?? "posted";
 }
 
+const MAX_VIDEO = 64 * 1024 * 1024;
+
+/** A YouTube Short: one video, titled from the caption's first line, uploaded in one resumable request. */
+async function youtube(p: Platform, refresh: string, c: Content): Promise<string> {
+  if (c.media.length !== 1 || !isVideo(c.media[0])) throw new PublishError("YouTube needs exactly one video link (.mp4 or .mov)");
+  const t = await googleAccess(p, refresh);
+  if (!("body" in t)) throw new PublishError(`YouTube sign-in no longer works (${(t as { why: string }).why}); reconnect it`);
+  const auth = { Authorization: `Bearer ${t.body.access_token}` };
+  const file = await p.fetch(c.media[0]);
+  const type = (file.headers.get("content-type") ?? "").split(";")[0];
+  if (!file.ok || !type.startsWith("video/")) throw new PublishError("the media link is not a direct link to a video");
+  const bytes = await file.arrayBuffer();
+  if (bytes.byteLength > MAX_VIDEO) throw new PublishError("the video is larger than 64 MB");
+  const lines = c.caption.split("\n").map((l) => l.trim()).filter(Boolean);
+  const title = (lines[0] ?? "Short").replace(/[<>]/g, "").slice(0, 90) || "Short";
+  const description = /#shorts/i.test(c.caption) ? c.caption : `${c.caption}\n\n#Shorts`;
+  const start = await call(p, "https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status", {
+    method: "POST",
+    headers: { ...auth, "Content-Type": "application/json; charset=UTF-8", "X-Upload-Content-Length": String(bytes.byteLength), "X-Upload-Content-Type": type },
+    body: JSON.stringify({ snippet: { title, description: description.slice(0, 4900), categoryId: "22" }, status: { privacyStatus: "public", selfDeclaredMadeForKids: false } }),
+  });
+  const upload = start.headers.get("location");
+  if (!upload) throw new PublishError("YouTube did not give an upload address");
+  const done = await call(p, upload, { method: "PUT", headers: { ...auth, "Content-Type": type }, body: bytes }, true);
+  if (!done.body?.id) throw new PublishError("YouTube did not confirm the upload", true);
+  return String(done.body.id);
+}
+
 /** The client's own page or account and the token that may act on it. */
 async function target(p: Platform, workspace: string, app: PublishApp) {
   const c = await openConnection(p, `client:${app}`, workspace);
-  const asset = app === "facebook" ? c.config?.page_id : app === "instagram" ? c.config?.ig_id : c.config?.author_urn;
-  const token = c.secret.access_token ?? c.secret.token;
+  const asset = app === "facebook" ? c.config?.page_id : app === "instagram" ? c.config?.ig_id : app === "youtube" ? c.config?.channel_id : c.config?.author_urn;
+  const token = c.secret.access_token ?? c.secret.token ?? c.secret.refresh_token;
   if (!asset || !token) throw new PublishError(`${app} is not fully connected`);
   /** `own` = the client signed in, so for Facebook this already is the Page's token. */
   return { asset: String(asset), token: String(token), own: !!c.config?.signed_in };
@@ -129,7 +157,7 @@ async function target(p: Platform, workspace: string, app: PublishApp) {
 
 export async function publish(p: Platform, workspace: string, app: PublishApp, content: Content): Promise<string> {
   const { asset, token, own } = await target(p, workspace, app);
-  return app === "facebook" ? facebook(p, token, asset, content, own) : app === "instagram" ? instagram(p, token, asset, content) : linkedin(p, token, asset, content);
+  return app === "facebook" ? facebook(p, token, asset, content, own) : app === "instagram" ? instagram(p, token, asset, content) : app === "youtube" ? youtube(p, token, content) : linkedin(p, token, asset, content);
 }
 
 export interface Comment {

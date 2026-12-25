@@ -32,7 +32,7 @@ export const unifiedInstagram = (p: Platform, app: ClientApp) => app === "instag
 function keys(p: Platform, app: ClientApp, workspace: string): [string, string] | null {
   const e = p.env;
   const own = () => linkedInKeyNames(workspace).map((n) => (e as unknown as Record<string, string | undefined>)[n]);
-  const pair = app === "linkedin" ? own() : app === "drive" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
+  const pair = app === "linkedin" ? own() : app === "drive" || app === "youtube" ? [e.GOOGLE_CLIENT_ID, e.GOOGLE_CLIENT_SECRET] : [e.META_APP_ID, e.META_APP_SECRET];
   return pair[0] && pair[1] ? (pair as [string, string]) : null;
 }
 export const canSignIn = (p: Platform, app: ClientApp, workspace: string) => keys(p, app, workspace) !== null;
@@ -42,6 +42,8 @@ const SCOPES: Record<ClientApp, string> = {
   instagram: "pages_show_list,pages_read_engagement,instagram_basic,instagram_content_publish,instagram_manage_comments,business_management",
   linkedin: "w_organization_social r_organization_social rw_organization_admin",
   drive: "https://www.googleapis.com/auth/drive.readonly",
+  // Uploading, and reading which channel this is. Nothing is deleted or changed on existing videos.
+  youtube: "https://www.googleapis.com/auth/youtube.upload https://www.googleapis.com/auth/youtube.readonly",
 };
 
 interface State { workspace: string; app: ClientApp; business: string; back: string; redirect: string }
@@ -54,13 +56,13 @@ export async function startSignIn(p: Platform, req: Request, workspace: string, 
   const state = crypto.randomUUID();
   const redirect = new URL(PATH, req.url).toString();
   await p.env.STUDIO_KV.put("connect:" + state, JSON.stringify({ workspace, app, business: business.slice(0, 100), back, redirect } satisfies State), { expirationTtl: 900 });
-  const base = app === "linkedin" ? "https://www.linkedin.com/oauth/v2/authorization" : app === "drive" ? "https://accounts.google.com/o/oauth2/v2/auth" : `https://www.facebook.com/${CONFIG.META_GRAPH_VERSION}/dialog/oauth`;
+  const base = app === "linkedin" ? "https://www.linkedin.com/oauth/v2/authorization" : app === "drive" || app === "youtube" ? "https://accounts.google.com/o/oauth2/v2/auth" : `https://www.facebook.com/${CONFIG.META_GRAPH_VERSION}/dialog/oauth`;
   const url = new URL(base);
   url.search = new URLSearchParams({
     client_id: k[0], redirect_uri: redirect, response_type: "code", state,
     // The configuration decides the permissions, so no scope is sent with it.
     ...(unifiedInstagram(p, app) ? { config_id: p.env.META_IG_CONFIG_ID! } : { scope: SCOPES[app] }),
-    ...(app === "drive" ? { access_type: "offline", prompt: "consent" } : {}),
+    ...(app === "drive" || app === "youtube" ? { access_type: "offline", prompt: "consent" } : {}),
   }).toString();
   return url.toString();
 }
@@ -117,6 +119,10 @@ async function choices(p: Platform, s: State, code: string): Promise<Choice[]> {
 
   const t = await fetchJson(p, "https://oauth2.googleapis.com/token", form(grant));
   if (!t.refresh_token) throw new Error("Google did not allow lasting access. Try again and allow it.");
+  if (s.app === "youtube") {
+    const own = await fetchJson(p, "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true&maxResults=50", { headers: { Authorization: `Bearer ${t.access_token}` } });
+    return (own.items ?? []).map((c: any): Choice => ({ asset: String(c.id), name: String(c.snippet?.title ?? c.id), token: { refresh_token: String(t.refresh_token) } }));
+  }
   const q = new URLSearchParams({ q: "mimeType='application/vnd.google-apps.folder' and trashed=false", fields: "files(id,name)", orderBy: "modifiedTime desc", pageSize: "100" });
   const list = await fetchJson(p, `https://www.googleapis.com/drive/v3/files?${q}`, { headers: { Authorization: `Bearer ${t.access_token}` } });
   return (list.files ?? []).map((f: any) => ({ asset: String(f.id), name: String(f.name), token: { refresh_token: String(t.refresh_token) } }));
@@ -148,7 +154,7 @@ export async function signInCallback(p: Platform, req: Request): Promise<Respons
     return failed((e as Error).message, s.back);
   }
   if (!found.length) {
-    const none = { facebook: "This login does not manage any Facebook Page.", instagram: "No Instagram professional account was shared with this login.", linkedin: "This login is not an admin of any LinkedIn Page.", drive: "No folders were found in this Drive." };
+    const none = { facebook: "This login does not manage any Facebook Page.", instagram: "No Instagram professional account was shared with this login.", linkedin: "This login is not an admin of any LinkedIn Page.", drive: "No folders were found in this Drive.", youtube: "No YouTube channel was found for this Google login. Create the channel on YouTube first, then press Connect again." };
     return failed(none[s.app], s.back);
   }
   const key = crypto.randomUUID();

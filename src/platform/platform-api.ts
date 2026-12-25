@@ -6,7 +6,7 @@
  * signed like every platform call. No credential is ever sent back.
  */
 import { jsonResponse, type Platform } from "../engine/intake";
-import { checkConnection, CLIENT_APPS, clientConnectionId, ConnectionInputError, isClientApp, saveClientConnection, type ClientApp } from "./client-connections";
+import { checkConnection, CLIENT_APPS, clientConnectionId, ConnectionInputError, isClientApp, saveClientConnection, SIGN_IN_ONLY, type ClientApp } from "./client-connections";
 import { verifySigned, WORKSPACE_ID } from "./keystone-link";
 import { canSignIn, startSignIn } from "./client-oauth";
 import { isPublishApp, publish, PublishError, readComments } from "./publish";
@@ -65,7 +65,7 @@ async function act(p: Platform, workspace: string, body: { action?: unknown; app
   try {
     if (body.action === "comments") {
       const ids = Array.isArray(body.ids) ? body.ids.filter((i): i is string => typeof i === "string" && /^[0-9_]{5,60}$/.test(i)).slice(0, 40) : [];
-      if (app === "linkedin") return jsonResponse(400, { error: "LinkedIn comments are not read yet" });
+      if (app === "linkedin" || app === "youtube") return jsonResponse(400, { error: `${app === "youtube" ? "YouTube" : "LinkedIn"} comments are not read yet` });
       return jsonResponse(200, { comments: await readComments(p, workspace, app, ids) });
     }
     const media = Array.isArray(body.media) ? body.media : [];
@@ -87,7 +87,7 @@ async function overview(p: Platform, workspace: string) {
       app,
       name: def.label,
       /** The agency side is set up, so the client can be connected. */
-      ready: !!house,
+      ready: !!house || SIGN_IN_ONLY.has(app),
       /** The client can press Connect and sign in. */
       signin: canSignIn(p, app, workspace),
       /** What the client adds or shares with (our Meta business ID, Page admin, service email). */

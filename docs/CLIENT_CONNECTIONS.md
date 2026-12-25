@@ -35,7 +35,13 @@ Database migration 0003 before the new Worker code.
 
 ## Not covered yet
 
-WhatsApp and YouTube. Not tested against the real Meta, LinkedIn or Google services.
+WhatsApp. YouTube comments. Not tested against the real Meta, LinkedIn or Google services.
+
+## YouTube
+
+Connect only (no partner or sharing route). The owner signs in with Google; scopes `youtube.upload` and `youtube.readonly`; the refresh token is kept on their connection and the channel ID chosen at sign-in. Uses the same `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` as Drive; the redirect URI is `<worker>/oauth/connect/callback`. Posting uploads one video (up to 64 MB, fetched from its direct link) as a public Short, titled from the caption's first line, `#Shorts` added. The daily check confirms the login still manages the channel.
+
+Google limits: while the consent screen is in Testing only listed test users can connect; videos uploaded through an API project that has not passed Google's audit are locked to private.
 
 ## Connect buttons (client signs in)
 

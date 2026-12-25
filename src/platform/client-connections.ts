@@ -20,12 +20,16 @@ export const CLIENT_APPS = {
   facebook: { label: "Facebook Page", house: "house-meta", asset: "page_id", format: /^\d{5,30}$/ },
   instagram: { label: "Instagram business account", house: "house-meta", asset: "ig_id", format: /^\d{5,30}$/ },
   linkedin: { label: "LinkedIn Page", house: "house-linkedin", asset: "org_id", format: /^\d{3,20}$/ },
+  youtube: { label: "YouTube channel", house: "house-youtube", asset: "channel_id", format: /^UC[\w-]{20,24}$/ },
   drive: { label: "Google Drive folder", house: "house-google-drive", asset: "folder_id", format: /^[A-Za-z0-9_-]{10,100}$/ },
 } as const;
 export type ClientApp = keyof typeof CLIENT_APPS;
 export const isClientApp = (a: unknown): a is ClientApp => typeof a === "string" && Object.prototype.hasOwnProperty.call(CLIENT_APPS, a);
 
 /** Modules that may use a client connection. Anything else could reach another client's pages. */
+/** YouTube has no partner or sharing route: the owner signs in with Google and the token stays on their connection. */
+export const SIGN_IN_ONLY = new Set<string>(["youtube"]);
+
 export const CLIENT_SAFE = new Set(["facebook-pages:CreatePostWithPhotos", "instagram-business:CreatePostPhoto", "linkedin:ShareImage"]);
 
 export const clientConnectionId = (workspace: string, app: ClientApp) => `w-${workspace}-${app}`;
@@ -73,6 +77,7 @@ export class ConnectionInputError extends Error {}
 /** Records which page, account or folder is this client's, then checks it. */
 export async function saveClientConnection(p: Platform, workspace: string, app: ClientApp, asset: string): Promise<StoredConnection> {
   const def = CLIENT_APPS[app];
+  if (SIGN_IN_ONLY.has(app)) throw new ConnectionInputError(`${def.label} connects only with the Connect button`);
   const value = app === "drive" ? (/\/folders\/([A-Za-z0-9_-]+)/.exec(asset)?.[1] ?? asset.trim()) : asset.trim();
   if (!def.format.test(value)) throw new ConnectionInputError(app === "drive" ? "Paste the Drive folder link" : `The ${def.label} ID is digits only`);
   const taken = (await p.scenarios.listConnections()).find((c) => c.owner && c.owner !== workspace && c.app === app && c.config?.[def.asset] === value);
@@ -136,6 +141,15 @@ export async function serviceAccountToken(p: Platform, secret: Record<string, st
   return "body" in r ? r : { ok: false, broken: false, why: `agency Drive key: ${(r as { why?: string }).why}` };
 }
 
+/** A short-lived Google access token from the refresh token the client granted. A refusal means the grant is gone (broken); a fault proves nothing. */
+export async function googleAccess(p: Platform, refreshToken: string): Promise<{ body: any } | Result> {
+  const r = await ask(p, "https://oauth2.googleapis.com/token", { "Content-Type": "application/x-www-form-urlencoded" }, {
+    method: "POST",
+    body: new URLSearchParams({ grant_type: "refresh_token", refresh_token: refreshToken, client_id: p.env.GOOGLE_CLIENT_ID, client_secret: p.env.GOOGLE_CLIENT_SECRET }).toString(),
+  });
+  return r;
+}
+
 async function probe(p: Platform, app: ClientApp, row: StoredConnection): Promise<Result> {
   const config = row.config ?? {};
   let house: { secret: Record<string, string> };
@@ -154,6 +168,16 @@ async function probe(p: Platform, app: ClientApp, row: StoredConnection): Promis
     if (!("body" in r)) return r;
     if (app === "facebook" && !config.signed_in && !r.body.access_token) return { ok: false, broken: true, why: "we can see the Page but cannot post to it (partner access missing)" };
     return { ok: true, name: app === "facebook" ? r.body.name : `@${r.body.username}` };
+  }
+
+  if (app === "youtube") {
+    if (!house.secret.refresh_token) return { ok: false, broken: false, why: "YouTube has not been signed in yet" };
+    const t = await googleAccess(p, house.secret.refresh_token);
+    if (!("body" in t)) return t;
+    const r = await ask(p, "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true", { Authorization: `Bearer ${t.body.access_token}` });
+    if (!("body" in r)) return r;
+    const mine = (r.body.items ?? []).find((c: any) => c.id === asset);
+    return mine ? { ok: true, name: String(mine.snippet?.title ?? asset) } : { ok: false, broken: true, why: "this Google login no longer manages that YouTube channel" };
   }
 
   if (app === "linkedin") {
