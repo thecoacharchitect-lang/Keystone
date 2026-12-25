@@ -39,12 +39,9 @@ async function call(p: Platform, url: string, init: RequestInit, final = false):
   return { body, headers: res.headers };
 }
 
-/** Instagram Login accounts are served from graph.instagram.com; everything else from graph.facebook.com. */
-const igGraph = () => `https://graph.instagram.com/${CONFIG.META_GRAPH_VERSION}`;
-
-const graphPost = (p: Platform, token: string, path: string, params: Record<string, unknown>, final = false, base = GRAPH()) =>
-  call(p, `${base}/${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(params) }, final).then((r) => r.body);
-const graphGet = (p: Platform, token: string, path: string, base = GRAPH()) => call(p, `${base}/${path}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.body);
+const graphPost = (p: Platform, token: string, path: string, params: Record<string, unknown>, final = false) =>
+  call(p, `${GRAPH()}/${path}`, { method: "POST", headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" }, body: JSON.stringify(params) }, final).then((r) => r.body);
+const graphGet = (p: Platform, token: string, path: string) => call(p, `${GRAPH()}/${path}`, { headers: { Authorization: `Bearer ${token}` } }).then((r) => r.body);
 
 async function facebook(p: Platform, token: string, page: string, c: Content, own = false): Promise<string> {
   const access_token = own ? token : (await graphGet(p, token, `${page}?fields=access_token`)).access_token;
@@ -61,9 +58,9 @@ async function facebook(p: Platform, token: string, page: string, c: Content, ow
 }
 
 /** Instagram prepares media first; publishing is only possible once it is ready. */
-async function ready(p: Platform, token: string, id: string, base: string) {
+async function ready(p: Platform, token: string, id: string) {
   for (let k = 0; k < 20; k++) {
-    const s = await graphGet(p, token, `${id}?fields=status_code`, base);
+    const s = await graphGet(p, token, `${id}?fields=status_code`);
     if (s.status_code === "FINISHED" || !s.status_code) return;
     if (s.status_code === "ERROR" || s.status_code === "EXPIRED") break;
     if (p.env.ENVIRONMENT !== "test") await new Promise((r) => setTimeout(r, 5000));
@@ -71,11 +68,11 @@ async function ready(p: Platform, token: string, id: string, base: string) {
   throw new PublishError("Instagram could not prepare the media");
 }
 
-async function instagram(p: Platform, token: string, account: string, c: Content, base = GRAPH()): Promise<string> {
+async function instagram(p: Platform, token: string, account: string, c: Content): Promise<string> {
   if (!c.media.length) throw new PublishError("Instagram needs an image or a video");
   const create = async (params: Record<string, unknown>) => {
-    const { id } = await graphPost(p, token, `${account}/media`, params, false, base);
-    await ready(p, token, id, base);
+    const { id } = await graphPost(p, token, `${account}/media`, params);
+    await ready(p, token, id);
     return id as string;
   };
   let container: string;
@@ -87,7 +84,7 @@ async function instagram(p: Platform, token: string, account: string, c: Content
     for (const url of c.media) children.push(await create(isVideo(url) ? { media_type: "VIDEO", video_url: url, is_carousel_item: true } : { image_url: url, is_carousel_item: true }));
     container = await create({ media_type: "CAROUSEL", children, caption: c.caption });
   }
-  return (await graphPost(p, token, `${account}/media_publish`, { creation_id: container }, true, base)).id;
+  return (await graphPost(p, token, `${account}/media_publish`, { creation_id: container }, true)).id;
 }
 
 async function linkedin(p: Platform, token: string, author: string, c: Content): Promise<string> {
@@ -127,12 +124,12 @@ async function target(p: Platform, workspace: string, app: PublishApp) {
   const token = c.secret.access_token ?? c.secret.token;
   if (!asset || !token) throw new PublishError(`${app} is not fully connected`);
   /** `own` = the client signed in, so for Facebook this already is the Page's token. */
-  return { asset: String(asset), token: String(token), own: !!c.config?.signed_in, login: c.config?.login === "instagram" ? "instagram" : "facebook" };
+  return { asset: String(asset), token: String(token), own: !!c.config?.signed_in };
 }
 
 export async function publish(p: Platform, workspace: string, app: PublishApp, content: Content): Promise<string> {
-  const { asset, token, own, login } = await target(p, workspace, app);
-  return app === "facebook" ? facebook(p, token, asset, content, own) : app === "instagram" ? instagram(p, token, asset, content, login === "instagram" ? igGraph() : GRAPH()) : linkedin(p, token, asset, content);
+  const { asset, token, own } = await target(p, workspace, app);
+  return app === "facebook" ? facebook(p, token, asset, content, own) : app === "instagram" ? instagram(p, token, asset, content) : linkedin(p, token, asset, content);
 }
 
 export interface Comment {
@@ -144,17 +141,16 @@ export interface Comment {
 
 /** Comments on posts this platform published (Facebook and Instagram). Never writes anything. */
 export async function readComments(p: Platform, workspace: string, app: "facebook" | "instagram", ids: string[]): Promise<Comment[]> {
-  const { asset, token: house, own, login } = await target(p, workspace, app);
-  const base = app === "instagram" && login === "instagram" ? igGraph() : GRAPH();
+  const { asset, token: house, own } = await target(p, workspace, app);
   const token = app === "facebook" && !own ? ((await graphGet(p, house, `${asset}?fields=access_token`)).access_token ?? house) : house;
   const out: Comment[] = [];
   for (const id of ids) {
     try {
       // The post must belong to this client's page or account: one agency token can see many.
       if (app === "facebook" && id.includes("_") && !id.startsWith(`${asset}_`)) continue;
-      if (app === "instagram" && (await graphGet(p, token, `${id}?fields=owner`, base)).owner?.id !== asset) continue;
+      if (app === "instagram" && (await graphGet(p, token, `${id}?fields=owner`)).owner?.id !== asset) continue;
       const fields = app === "facebook" ? "id,message,from" : "id,text,username";
-      const b = await graphGet(p, token, `${id}/comments?fields=${fields}&limit=100`, base);
+      const b = await graphGet(p, token, `${id}/comments?fields=${fields}&limit=100`);
       for (const c of b.data ?? []) out.push({ id: c.id, post_id: id, name: app === "facebook" ? (c.from?.name ?? "") : (c.username ?? ""), message: c.message ?? c.text ?? "" });
     } catch {
       /* a deleted or unreadable post does not stop the others */

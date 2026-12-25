@@ -312,8 +312,8 @@ Pankaj asked for an innovative theme with animations and transitions. The dashbo
 
 **No code written, nothing deployed.**
 
-## 2026-12-25 — Instagram Login (connect Instagram without a Facebook Page)
-- Connect for Instagram now signs in on Instagram itself when `INSTAGRAM_APP_ID`/`INSTAGRAM_APP_SECRET` are set; otherwise Facebook Login as before.
-- Such a connection is marked `config.login = "instagram"`: posting, comments and the check go through graph.instagram.com. The 60-day token is renewed by the daily check once a week.
-- Tests: test/instagram-login.test.ts; full suite and tsc pass. Branch `instagram-login`, not merged, nothing deployed.
-- Still to do by hand: Instagram app id/secret as Worker secrets, redirect URI and an Instagram Tester role in the Meta app.
+## 2026-12-26 — Instagram without a Facebook Page (Unified Login)
+- Meta no longer lets new apps use "Instagram Login"; new apps use Unified Login. It needs no Facebook Page: the client logs in with Instagram or Facebook, picks a business portfolio and the Instagram account.
+- Connect for Instagram now uses a Unified Login configuration when `META_IG_CONFIG_ID` is set (login dialog with `config_id`, token from the normal Meta app id/secret, account from `/me/assigned_instagram_accounts`); otherwise Facebook Login with a Page as before. Posting and comments are unchanged (same graph.facebook.com calls).
+- Tests: test/instagram-unified.test.ts. Not tried against the real service. Branch `instagram-login`, not merged, nothing deployed.
+- To do by hand: the Meta app must be owned by a business portfolio; create the configuration and copy its id into the `META_IG_CONFIG_ID` Worker secret.

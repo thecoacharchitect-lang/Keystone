@@ -36,9 +36,8 @@ export interface Env {
   // The Connect buttons for client accounts (secrets)
   META_APP_ID?: string;
   META_APP_SECRET?: string;
-  // Instagram Login (no Facebook Page needed): the Instagram app id and secret from the Meta app's Instagram product.
-  INSTAGRAM_APP_ID?: string;
-  INSTAGRAM_APP_SECRET?: string;
+  // Instagram without a Facebook Page (Unified Login): the id of the Facebook Login for Business configuration.
+  META_IG_CONFIG_ID?: string;
   // LinkedIn sign-in: each client's own app, as secrets LINKEDIN_ID_<client> and LINKEDIN_SECRET_<client>.
 
   // Google (one OAuth client, one refresh token per connected account)
